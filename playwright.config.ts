@@ -25,7 +25,7 @@ export default defineConfig({
     // Three browser projects register many demo customers from one address; the real limit is
     // exercised by its own unit tests, not by throttling the journeys.
     command: "pnpm dev --port 3000",
-    env: { JOIN_RATE_LIMIT_PER_10_MIN: "100000" },
+    env: { JOIN_RATE_LIMIT_PER_10_MIN: "100000", PLAYWRIGHT: "1" },
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

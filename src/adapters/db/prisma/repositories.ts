@@ -11,7 +11,10 @@ import type {
   AuditEntry,
   AuditLogRepository,
   CampaignRepository,
+  CampaignUpdate,
   CardRepository,
+  CustomerExportRow,
+  VisitExportRow,
   CardView,
   RegistrationInput,
   RegistrationResult,
@@ -66,6 +69,28 @@ export class PrismaCampaignRepository implements CampaignRepository {
     const campaign = venue?.campaigns[0];
     if (!venue || !campaign) return null;
     return { venue: toVenue(venue), campaign: toCampaign(campaign) };
+  }
+
+  async highestStampsHeld(campaignId: string): Promise<number> {
+    const top = await prisma.card.findFirst({
+      where: { campaignId },
+      orderBy: { stamps: "desc" },
+      select: { stamps: true },
+    });
+    return top?.stamps ?? 0;
+  }
+
+  async update(input: CampaignUpdate): Promise<void> {
+    await prisma.campaign.update({
+      where: { id: input.campaignId },
+      data: {
+        name: input.name,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        stampCount: input.stampCount,
+        stampLabels: input.stampLabels,
+      },
+    });
   }
 
   async byId(campaignId: string) {
@@ -254,6 +279,47 @@ export class PrismaVisitRepository implements VisitRepository {
 }
 
 export class PrismaDashboardRepository implements DashboardRepository {
+  async exportCustomers(venueSlug: string): Promise<CustomerExportRow[]> {
+    const rows = await prisma.card.findMany({
+      where: { campaign: { venue: { slug: venueSlug } } },
+      orderBy: { publicCode: "asc" },
+      include: {
+        customer: true,
+        visits: { where: { status: "approved" }, orderBy: { decidedAt: "desc" }, take: 1 },
+      },
+    });
+    return rows.map((row) => ({
+      cardCode: row.publicCode,
+      customerName: row.customer.fullName,
+      mobile: row.customer.mobile,
+      stamps: row.stamps,
+      status: row.status,
+      registeredAt: row.createdAt,
+      consentAt: row.customer.consentAt,
+      lastStampAt: row.visits[0]?.decidedAt ?? null,
+    }));
+  }
+
+  async exportVisits(venueSlug: string): Promise<VisitExportRow[]> {
+    const rows = await prisma.visit.findMany({
+      where: { card: { campaign: { venue: { slug: venueSlug } } } },
+      orderBy: { requestedAt: "asc" },
+      include: { staff: true, card: { include: { customer: true } } },
+    });
+    return rows.map((row) => ({
+      cardCode: row.card.publicCode,
+      customerName: row.card.customer.fullName,
+      source: row.source,
+      status: row.status,
+      requestedAt: row.requestedAt,
+      decidedAt: row.decidedAt,
+      approvedDate: row.approvedDate ? row.approvedDate.toISOString().slice(0, 10) : null,
+      staffName: row.staff?.name ?? null,
+      idChecked: row.idChecked,
+      reason: row.reason,
+    }));
+  }
+
   async todayTotals(venueSlug: string, londonDate: LondonDate): Promise<TodayTotals> {
     const atVenue = { campaign: { venue: { slug: venueSlug } } };
     const day = new Date(`${londonDate}T00:00:00Z`);

@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { approveVisit, rejectVisit, scanAndApprove, voidStamp } from "@/domain/services/decide-visit";
+import { campaignChanges, checkCampaignEdit } from "@/domain/services/edit-campaign";
 import type { StaffMember } from "@/ports/auth";
 
 async function requireStaff(): Promise<StaffMember> {
@@ -136,4 +137,57 @@ export async function signInAction(_prev: ActionState, form: FormData): Promise<
 export async function signOutAction(): Promise<void> {
   await getContainer().auth.signOut();
   redirect("/sign-in");
+}
+
+/**
+ * Edit the campaign. Manager only, checked here on the server — the Campaign tab being hidden
+ * from staff is presentation, not a control (CLAUDE.md section 8). Written to the audit log,
+ * as rule 7 requires of every settings change.
+ */
+export async function saveCampaignAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const staff = await requireStaff();
+  if (staff.role !== "manager") {
+    return { ok: false, message: "Only a manager can change the campaign." };
+  }
+
+  const { campaigns, auditLog, clock } = getContainer();
+  const found = await campaigns.currentForVenue(staff.venueSlug);
+  if (!found) return { ok: false, message: "This venue has no campaign." };
+
+  const parsed = z
+    .object({
+      name: z.string().max(120),
+      startsAt: z.string().max(40),
+      endsAt: z.string().max(40),
+      stampCount: z.coerce.number().int(),
+    })
+    .safeParse({
+      name: form.get("name"),
+      startsAt: form.get("startsAt"),
+      endsAt: form.get("endsAt"),
+      stampCount: form.get("stampCount"),
+    });
+  if (!parsed.success) return { ok: false, message: "Check the campaign details and try again." };
+
+  const stampLabels = form.getAll("stampLabels").map((value) => String(value));
+  const highestStampsHeld = await campaigns.highestStampsHeld(found.campaign.id);
+  const checked = checkCampaignEdit({ ...parsed.data, stampLabels }, { highestStampsHeld });
+  if (!checked.ok) return { ok: false, message: checked.message };
+
+  const changes = campaignChanges(found.campaign, checked.edit);
+  if (Object.keys(changes).length === 0) return { ok: true, message: "Nothing changed." };
+
+  await campaigns.update({ campaignId: found.campaign.id, ...checked.edit });
+  await auditLog.record({
+    staffId: staff.id,
+    action: "campaign.update",
+    targetType: "campaign",
+    targetId: found.campaign.id,
+    details: changes,
+    at: clock.now(),
+  });
+
+  revalidatePath("/dashboard/campaign");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Campaign saved. Saved passes update on their next stamp." };
 }

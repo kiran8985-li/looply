@@ -26,7 +26,19 @@ export type CardView = {
   approvedDates: LondonDate[];
 };
 
+export type CampaignUpdate = {
+  campaignId: string;
+  name: string;
+  startsAt: Date;
+  endsAt: Date;
+  stampCount: number;
+  stampLabels: string[];
+};
+
 export interface CampaignRepository {
+  /** The most stamps any card on this campaign holds, so a manager cannot shorten it below that. */
+  highestStampsHeld(campaignId: string): Promise<number>;
+  update(input: CampaignUpdate): Promise<void>;
   /** The campaign a venue is currently running, by venue slug. */
   currentForVenue(slug: string): Promise<{ venue: Venue; campaign: Campaign } | null>;
   byId(campaignId: string): Promise<{ venue: Venue; campaign: Campaign } | null>;
@@ -131,8 +143,34 @@ export type CustomerSummary = {
   lastVisitAt: Date | null;
 };
 
+export type CustomerExportRow = {
+  cardCode: string;
+  customerName: string;
+  mobile: string;
+  stamps: number;
+  status: CardStatus;
+  registeredAt: Date;
+  consentAt: Date;
+  lastStampAt: Date | null;
+};
+
+export type VisitExportRow = {
+  cardCode: string;
+  customerName: string;
+  source: string;
+  status: string;
+  requestedAt: Date;
+  decidedAt: Date | null;
+  approvedDate: LondonDate | null;
+  staffName: string | null;
+  idChecked: boolean;
+  reason: string | null;
+};
+
 /** Reads for the staff dashboard. Separate from the write repositories on purpose. */
 export interface DashboardRepository {
+  exportCustomers(venueSlug: string): Promise<CustomerExportRow[]>;
+  exportVisits(venueSlug: string): Promise<VisitExportRow[]>;
   todayTotals(venueSlug: string, londonDate: LondonDate): Promise<TodayTotals>;
   activity(venueSlug: string, limit: number): Promise<ActivityEntry[]>;
   /** Search by name, mobile or card code. An empty query lists the most recent. */

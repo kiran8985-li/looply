@@ -9,6 +9,7 @@ in Apple Wallet and Google Wallet, with NFC/QR check-in and a staff dashboard.
 - `docs/START_HERE.md` — first prompt to paste into the coding agent
 - `docs/decisions.md` — log of decisions and stack changes
 - `docs/google-wallet-setup.md` — the owner's one-time Google Wallet setup
+- `docs/deploying.md` — Supabase, Vercel, migrations and the pre-opening checks
 
 ## Running it
 
@@ -39,11 +40,13 @@ pnpm test:e2e                # needs a seeded database
 | `/dashboard` | Staff | Today: pending check-ins, approve/reject, scan card, totals |
 | `/dashboard/customers` | Staff | Search by name, mobile or card code |
 | `/dashboard/activity` | Staff, manager | Every decision; managers can void a stamp |
+| `/dashboard/campaign` | Manager | Campaign dates, stamp count and labels |
+| `/dashboard/export` | Manager | Customers and visits as CSV |
 
 `pnpm demo:reset` clears the testing venue when it fills up with demo rows.
 
 Google Wallet is switched on by two environment variables; see `docs/google-wallet-setup.md`.
 With neither Wallet configured the web card carries the stamps on its own.
 
-Status: Days 1 to 3 built, plus the Wallet retry work. Apple Wallet is deferred by the owner;
-Day 5 next: deploy to Vercel, Campaign and Export screens, end-to-end tests.
+Status: Days 1 to 3 and Day 5 built; Apple Wallet (Day 4) deferred by the owner. Deploying is
+the owner's step — see `docs/deploying.md`.

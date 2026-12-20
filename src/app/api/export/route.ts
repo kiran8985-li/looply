@@ -1,0 +1,87 @@
+/**
+ * CSV download. Manager only, checked on the server, and every download is written to the audit
+ * log with the staff id (CLAUDE.md section 6, rule 7).
+ */
+
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { getContainer } from "@/config/container";
+import { exportFilename, toCsv } from "@/domain/services/export-csv";
+import { formatLondon } from "@/domain/london";
+
+export const runtime = "nodejs";
+
+const whatSchema = z.enum(["customers", "visits"]);
+
+export async function GET(request: NextRequest) {
+  const { auth, dashboard, auditLog, clock } = getContainer();
+  const staff = await auth.currentStaff();
+  if (!staff) {
+    return NextResponse.redirect(new URL("/sign-in", request.nextUrl.origin), { status: 303 });
+  }
+  if (staff.role !== "manager") {
+    return NextResponse.json({ error: "Only a manager can export." }, { status: 403 });
+  }
+
+  const what = whatSchema.safeParse(request.nextUrl.searchParams.get("what"));
+  if (!what.success) return NextResponse.json({ error: "Unknown export." }, { status: 400 });
+
+  const now = clock.now();
+  let csv: string;
+  let rowCount: number;
+
+  if (what.data === "customers") {
+    const rows = await dashboard.exportCustomers(staff.venueSlug);
+    rowCount = rows.length;
+    csv = toCsv(
+      ["Card code", "Name", "Mobile", "Stamps", "Status", "Registered", "Consented", "Last stamp"],
+      rows.map((row) => [
+        row.cardCode,
+        row.customerName,
+        row.mobile,
+        row.stamps,
+        row.status,
+        formatLondon(row.registeredAt),
+        formatLondon(row.consentAt),
+        row.lastStampAt ? formatLondon(row.lastStampAt) : "",
+      ]),
+    );
+  } else {
+    const rows = await dashboard.exportVisits(staff.venueSlug);
+    rowCount = rows.length;
+    csv = toCsv(
+      ["Card code", "Name", "Source", "Status", "Requested", "Decided", "London date", "Staff", "ID checked", "Reason"],
+      rows.map((row) => [
+        row.cardCode,
+        row.customerName,
+        row.source,
+        row.status,
+        formatLondon(row.requestedAt),
+        row.decidedAt ? formatLondon(row.decidedAt) : "",
+        row.approvedDate ?? "",
+        row.staffName ?? "",
+        row.idChecked ? "yes" : "no",
+        row.reason ?? "",
+      ]),
+    );
+  }
+
+  await auditLog.record({
+    staffId: staff.id,
+    action: "export.download",
+    targetType: "venue",
+    targetId: staff.venueId,
+    // The rows themselves are never logged, only how many there were.
+    details: { what: what.data, rows: rowCount },
+    at: now,
+  });
+
+  return new NextResponse(csv, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${exportFilename(what.data, staff.venueSlug, now)}"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}

@@ -1,0 +1,47 @@
+import { redirect } from "next/navigation";
+import { getContainer } from "@/config/container";
+import { stampLabelsFor } from "@/domain/campaign";
+import { CampaignForm } from "./CampaignForm";
+
+export const dynamic = "force-dynamic";
+
+/** Manager only. The server checks the role again in the action before anything is written. */
+export default async function CampaignPage() {
+  const { auth, campaigns } = getContainer();
+  const staff = await auth.currentStaff();
+  if (!staff) redirect("/sign-in");
+  if (staff.role !== "manager") {
+    return (
+      <p className="rounded-xl bg-white p-6 text-sm shadow-sm">
+        Only a manager can change the campaign. Ask your manager if the dates or labels need
+        editing.
+      </p>
+    );
+  }
+
+  const found = await campaigns.currentForVenue(staff.venueSlug);
+  if (!found) {
+    return <p className="rounded-xl bg-white p-6 text-sm shadow-sm">This venue has no campaign.</p>;
+  }
+
+  const highestStampsHeld = await campaigns.highestStampsHeld(found.campaign.id);
+
+  return (
+    <div>
+      <h2 className="text-base font-bold">Campaign</h2>
+      <p className="mt-1 text-sm text-merkur-deep/70">
+        Dates and stamp labels for {found.venue.name}. Every change is written to the audit log.
+      </p>
+      <CampaignForm
+        campaign={{
+          name: found.campaign.name,
+          startsAt: found.campaign.startsAt.toISOString().slice(0, 16),
+          endsAt: found.campaign.endsAt.toISOString().slice(0, 16),
+          stampCount: found.campaign.stampCount,
+          stampLabels: stampLabelsFor(found.campaign),
+        }}
+        highestStampsHeld={highestStampsHeld}
+      />
+    </div>
+  );
+}

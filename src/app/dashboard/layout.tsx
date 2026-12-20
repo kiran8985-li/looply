@@ -6,9 +6,11 @@ import { signOutAction } from "./actions";
 export const dynamic = "force-dynamic";
 
 const TABS = [
-  { href: "/dashboard", label: "Today" },
-  { href: "/dashboard/customers", label: "Customers" },
-  { href: "/dashboard/activity", label: "Activity" },
+  { href: "/dashboard", label: "Today", managerOnly: false },
+  { href: "/dashboard/customers", label: "Customers", managerOnly: false },
+  { href: "/dashboard/activity", label: "Activity", managerOnly: false },
+  { href: "/dashboard/campaign", label: "Campaign", managerOnly: true },
+  { href: "/dashboard/export", label: "Export", managerOnly: true },
 ] as const;
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -40,7 +42,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </div>
         </div>
         <nav className="mx-auto flex max-w-5xl gap-1 px-5">
-          {TABS.map((tab) => (
+          {TABS.filter((tab) => !tab.managerOnly || staff.role === "manager").map((tab) => (
             <Link
               key={tab.href}
               href={tab.href}

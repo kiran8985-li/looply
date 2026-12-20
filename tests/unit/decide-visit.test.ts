@@ -28,6 +28,7 @@ const manager: StaffMember = { ...staff, id: "staff-2", name: "Demo Morgan", rol
 function cardView(over: Partial<CardView> = {}): CardView {
   return {
     card: { id: "card-1", publicCode: "WEL-0001", status: "active", stamps: 1 },
+    cardToken: "good-token",
     campaign: {
       id: "campaign-1",
       name: "Festive",

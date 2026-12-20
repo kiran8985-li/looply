@@ -81,3 +81,29 @@ test.describe("registration", () => {
     expect(page.url().split("?")[0]).toBe(firstUrl.split("?")[0]);
   });
 });
+
+test.describe("wallet buttons", () => {
+  test("no Wallet is offered while neither is configured, and the card still works", async ({
+    page,
+  }) => {
+    await page.goto("/join/demo");
+    await page.getByRole("textbox", { name: "Full name" }).fill("Demo NoWallet");
+    await page.getByRole("textbox", { name: "Mobile number" }).fill(uniqueMobile());
+    await page.getByRole("checkbox", { name: /privacy|I agree/i }).check();
+    await page.getByRole("button", { name: /Get my card/i }).click();
+    await page.waitForURL(/\/card\//);
+
+    await expect(page.getByRole("link", { name: /Add to Google Wallet/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Add to Apple Wallet/i })).toHaveCount(0);
+    await expect(page.getByText(/not switched on yet/i)).toBeVisible();
+    // The stamps are the real record, with or without a Wallet.
+    await expect(page.getByText("0 / 6")).toBeVisible();
+  });
+
+  test("the Google Wallet endpoint is closed while the Wallet is off", async ({ request }) => {
+    const response = await request.get("/api/wallet/google?token=anything-at-all", {
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(404);
+  });
+});

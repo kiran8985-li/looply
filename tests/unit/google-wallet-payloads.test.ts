@@ -1,0 +1,153 @@
+/**
+ * The exact shape of what we send Google. Field names and enum values were checked against the
+ * live reference on 20 Dec 2026; these tests pin them so a later edit cannot drift silently.
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+  buildLoyaltyClass,
+  buildLoyaltyObject,
+  classIdFor,
+  objectIdFor,
+  walletId,
+} from "@/adapters/wallet/google/payloads";
+import { VISIT_RECORD_DISCLAIMER } from "@/domain/types";
+import type { PassSubject } from "@/ports/wallet";
+
+const ISSUER = "3388000000012345678";
+
+const subject: PassSubject = {
+  card: { id: "card-1", publicCode: "WEL-0001", status: "active", stamps: 2 },
+  cardToken: "Zm9vYmFyYmF6cXV4",
+  campaign: {
+    id: "campaign-1",
+    name: "Festive",
+    startsAt: new Date("2026-12-26T00:00:00Z"),
+    endsAt: new Date("2027-01-03T23:59:59Z"),
+    stampCount: 6,
+    stampLabels: ["£5 Cash Match", "Stamp only", "£5 Cash Match", "Stamp only", "£10 Cash Match", "£20 Cash Match"],
+  },
+  customerName: "Demo Alex",
+  venueName: "Welling",
+  approvedDates: ["2026-12-26", "2026-12-27"],
+};
+
+describe("wallet ids", () => {
+  it("uses the issuer id and a safe suffix", () => {
+    expect(classIdFor(ISSUER, "campaign-1")).toBe(`${ISSUER}.campaign-campaign-1`);
+    expect(objectIdFor(ISSUER, "card-1")).toBe(`${ISSUER}.card-card-1`);
+  });
+
+  it("strips characters Google would reject", () => {
+    expect(walletId(ISSUER, "a b/c:d")).toBe(`${ISSUER}.a-b-c-d`);
+  });
+});
+
+describe("buildLoyaltyClass", () => {
+  const built = buildLoyaltyClass(ISSUER, subject, { appBaseUrl: "https://example.invalid" });
+
+  it("identifies the venue and the campaign", () => {
+    expect(built.id).toBe(`${ISSUER}.campaign-campaign-1`);
+    expect(built.issuerName).toBe("MERKUR Welling");
+    expect(built.programName).toBe("Festive card");
+    expect(built.countryCode).toBe("GB");
+  });
+
+  it("starts under review, as Google requires before publishing access", () => {
+    expect(built.reviewStatus).toBe("UNDER_REVIEW");
+  });
+
+  it("carries the disclaimer, as every pass must", () => {
+    const disclaimer = built.textModulesData?.find((m) => m.id === "disclaimer");
+    expect(disclaimer?.body).toContain(VISIT_RECORD_DISCLAIMER);
+  });
+
+  it("lists the six stamp labels", () => {
+    const stamps = built.textModulesData?.find((m) => m.id === "stamps");
+    expect(stamps?.body).toContain("1. £5 Cash Match");
+    expect(stamps?.body).toContain("6. £20 Cash Match");
+  });
+
+  it("leaves out programLogo when there is no artwork yet", () => {
+    expect(built.programLogo).toBeUndefined();
+  });
+
+  it("wraps a logo in the Image shape Google documents", () => {
+    const withLogo = buildLoyaltyClass(ISSUER, subject, {
+      appBaseUrl: "https://example.invalid",
+      logoUri: "https://example.invalid/logo.png",
+    });
+    expect(withLogo.programLogo).toEqual({
+      sourceUri: { uri: "https://example.invalid/logo.png" },
+      contentDescription: { defaultValue: { language: "en-GB", value: "MERKUR Welling" } },
+    });
+  });
+
+  it("sends no merchantLocations in version 1, as decided", () => {
+    expect(JSON.stringify(built)).not.toContain("merchantLocation");
+    expect(JSON.stringify(built)).not.toContain("locations");
+  });
+});
+
+describe("buildLoyaltyObject", () => {
+  const built = buildLoyaltyObject(ISSUER, subject);
+
+  it("references its class and the issuer", () => {
+    expect(built.id).toBe(`${ISSUER}.card-card-1`);
+    expect(built.classId).toBe(`${ISSUER}.campaign-campaign-1`);
+  });
+
+  it("shows the stamps as a string balance", () => {
+    expect(built.loyaltyPoints).toEqual({ label: "Stamps", balance: { string: "2 / 6" } });
+  });
+
+  it("puts the card token in a QR barcode, with the printed code as fallback text", () => {
+    expect(built.barcode).toEqual({
+      type: "QR_CODE",
+      value: "Zm9vYmFyYmF6cXV4",
+      alternateText: "WEL-0001",
+    });
+  });
+
+  it("names the customer and their card", () => {
+    expect(built.accountName).toBe("Demo Alex");
+    expect(built.accountId).toBe("WEL-0001");
+  });
+
+  it("uses the campaign dates as an ISO 8601 valid time interval", () => {
+    expect(built.validTimeInterval).toEqual({
+      start: { date: "2026-12-26T00:00:00.000Z" },
+      end: { date: "2027-01-03T23:59:59.000Z" },
+    });
+  });
+
+  it("lists the visits so far", () => {
+    const visits = built.textModulesData?.find((m) => m.id === "visits");
+    expect(visits?.body).toBe("Stamp 1: 2026-12-26  ·  Stamp 2: 2026-12-27");
+  });
+
+  it("says so plainly when there are no stamps yet", () => {
+    const fresh = buildLoyaltyObject(ISSUER, {
+      ...subject,
+      card: { ...subject.card, stamps: 0 },
+      approvedDates: [],
+    });
+    expect(fresh.textModulesData?.find((m) => m.id === "visits")?.body).toBe("No stamps yet.");
+  });
+
+  it.each([
+    ["active", "ACTIVE"],
+    ["completed", "COMPLETED"],
+    ["expired", "EXPIRED"],
+  ] as const)("maps a %s card to state %s", (status, state) => {
+    expect(buildLoyaltyObject(ISSUER, { ...subject, card: { ...subject.card, status } }).state).toBe(
+      state,
+    );
+  });
+
+  it("carries the disclaimer", () => {
+    expect(built.textModulesData?.find((m) => m.id === "disclaimer")?.body).toBe(
+      VISIT_RECORD_DISCLAIMER,
+    );
+  });
+});

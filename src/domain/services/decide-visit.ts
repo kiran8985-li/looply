@@ -50,6 +50,7 @@ async function pushToWallets(
 ): Promise<void> {
   const subject = {
     card: { ...view.card, stamps },
+    cardToken: view.cardToken,
     campaign: view.campaign,
     customerName: view.customer.fullName,
     venueName: view.venue.name,

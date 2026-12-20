@@ -15,6 +15,15 @@ const config = [
   ...coreWebVitals,
   ...typescriptRules,
   {
+    // An argument kept only to match a port's signature is named with a leading underscore.
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
     // CLAUDE.md section 4: the domain stays plain TypeScript, so the stack can be swapped.
     files: ["src/domain/**/*.ts"],
     rules: {

@@ -33,6 +33,7 @@ const cardInclude = {
 type CardRow = {
   id: string;
   publicCode: string;
+  token: string;
   status: CardView["card"]["status"];
   stamps: number;
   customer: { id: string; fullName: string };
@@ -44,6 +45,7 @@ function toCardView(row: CardRow): CardView {
   const visits = row.visits.map(toVisit);
   return {
     card: toCard(row),
+    cardToken: row.token,
     campaign: toCampaign(row.campaign),
     venue: toVenue(row.campaign.venue),
     customer: { id: row.customer.id, fullName: row.customer.fullName },

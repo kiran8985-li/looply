@@ -12,7 +12,9 @@ import {
   PrismaVisitRepository,
 } from "@/adapters/db/prisma/repositories";
 import { systemClock, type Clock } from "@/ports/clock";
+import { GoogleWalletProvider } from "@/adapters/wallet/google/google-wallet-provider";
 import { DisabledWalletProvider, type WalletProvider } from "@/ports/wallet";
+import { isGoogleWalletEnabled } from "./features";
 import { newCardToken } from "@/lib/tokens";
 import { DevStaffAuth } from "@/adapters/auth/dev/dev-staff-auth";
 import { SupabaseStaffAuth } from "@/adapters/auth/supabase/supabase-staff-auth";
@@ -64,9 +66,12 @@ export function getContainer(): Container {
     auditLog: new PrismaAuditLogRepository(),
     dashboard: new PrismaDashboardRepository(),
     auth: chooseStaffAuth(),
-    // Day 3 and Day 4 replace these with the real providers. Until a Wallet's variables are
-    // present it stays switched off and the web card carries the stamps on its own.
-    wallets: [new DisabledWalletProvider("apple"), new DisabledWalletProvider("google")],
+    // Day 4 replaces the Apple placeholder. Until a Wallet's variables are present it stays
+    // switched off and the web card carries the stamps on its own.
+    wallets: [
+      new DisabledWalletProvider("apple"),
+      isGoogleWalletEnabled() ? new GoogleWalletProvider() : new DisabledWalletProvider("google"),
+    ],
     clock: systemClock,
     newToken: newCardToken,
   };

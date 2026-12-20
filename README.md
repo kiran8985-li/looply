@@ -8,6 +8,7 @@ in Apple Wallet and Google Wallet, with NFC/QR check-in and a staff dashboard.
 - `docs/PLAN.md` — full technical plan (scope, stack, database, journeys, Wallet setup, budget)
 - `docs/START_HERE.md` — first prompt to paste into the coding agent
 - `docs/decisions.md` — log of decisions and stack changes
+- `docs/google-wallet-setup.md` — the owner's one-time Google Wallet setup
 
 ## Running it
 
@@ -41,4 +42,7 @@ pnpm test:e2e                # needs a seeded database
 
 `pnpm demo:reset` clears the testing venue when it fills up with demo rows.
 
-Status: Days 1 and 2 built. Day 3 next: Google Wallet class, object, save link and updates.
+Google Wallet is switched on by two environment variables; see `docs/google-wallet-setup.md`.
+With neither Wallet configured the web card carries the stamps on its own.
+
+Status: Days 1 to 3 built. Day 4 next: the Apple pass, its web service and APNs push.

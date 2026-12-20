@@ -25,7 +25,9 @@
     "@prisma/client": "7.10.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "google-auth-library": "^11.4.1",
     "html5-qrcode": "^2.3.9",
+    "jsonwebtoken": "^9.0.3",
     "next": "16.5.3",
     "pg": "^8.23.1",
     "react": "19.3.1",
@@ -35,6 +37,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "4.3.5",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "24.10.1",
     "@types/pg": "^8.23.1",
     "@types/react": "19.3.1",

@@ -10,6 +10,8 @@ export type WalletKind = "apple" | "google";
 
 export type PassSubject = {
   card: Card;
+  /** The card's random token. It is what the pass QR code carries. Never logged. */
+  cardToken: string;
   campaign: Campaign;
   customerName: string;
   venueName: string;

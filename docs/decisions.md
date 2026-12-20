@@ -25,4 +25,10 @@
 | 2026-12-20 | Approve and reject are one server action, with the result shown above the list | The decided row leaves the list immediately, so a message inside it is unmounted before staff can read it |
 | 2026-12-20 | Registration rate limit is configurable (`JOIN_RATE_LIMIT_PER_10_MIN`, default 60) | Customers on the venue's wifi share one address; a fixed low limit would block a busy night |
 | 2026-12-20 | `pnpm demo:reset` clears the `demo` venue only | Testing fills the dashboard with demo rows. Welling's data is never in its scope |
+| 2026-12-20 | Google Wallet field names checked against the live REST reference, not from memory | Needed `developers.google.com`, which the sandbox blocked; a new cloud environment allows it. Confirmed `loyaltyPoints.balance.string`, the `Image`/`ImageUri` nesting, `TimeInterval` taking full ISO 8601 `DateTime`, and the `State` and `ReviewStatus` enums |
+| 2026-12-20 | The pass object is created through the REST API, and the save link only references it by id | Putting the whole object in the JWT makes a URL long enough for browsers to refuse. A guard throws if the link ever exceeds 1800 characters |
+| 2026-12-20 | The "Add to Google Wallet" button is a redirect through `/api/wallet/google`, not a signed link in the page | The JWT is built when the customer taps, so it never sits in the page's HTML |
+| 2026-12-20 | A Wallet failure shows a short note on the card and keeps the stamp | The database is the source of truth; Google being down must never cost a customer a stamp |
+| 2026-12-20 | `updatePass` does nothing when the object does not exist | The customer may never have saved the pass. Not an error |
+| 2026-12-20 | Classes are created with `reviewStatus: UNDER_REVIEW` | Google reviews the design before the public can save a pass; until then only Wallet Console test accounts can |
 

@@ -16,6 +16,8 @@ export type Venue = {
 /** A card with everything a screen or a pass needs, in one read. */
 export type CardView = {
   card: Card;
+  /** The card's random token, for the pass QR code and the web card link. Never logged. */
+  cardToken: string;
   campaign: Campaign;
   venue: Venue;
   customer: { id: string; fullName: string };

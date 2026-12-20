@@ -40,7 +40,7 @@ export default async function CardPage({ params, searchParams }: Props) {
   const approved = visits.filter((v) => v.status === "approved");
 
   return (
-    <main className="mx-auto max-w-md px-5 py-8">
+    <main className="mx-auto max-w-md px-5 pt-8 pb-20">
       {welcomeBack ? (
         <p className="mb-4 rounded-xl bg-merkur-sun/20 p-3 text-sm font-medium">
           You already have a card for this campaign — here it is.

@@ -1,0 +1,253 @@
+# CLAUDE.md — Looply digital loyalty card for MERKUR
+
+This file tells Claude Code how to work on this project. Read it fully before every task.
+
+## 1. What we are building
+
+Looply is a **standalone** web platform that replaces MERKUR Slots Welling's paper "Festive" stamp
+card with a digital loyalty card in Apple Wallet and Google Wallet.
+
+- Customers register by tapping an NFC tag (or scanning a QR code) in the venue. They do not install any app.
+- On each return visit they check in, and **staff approve the visit** before a stamp is added.
+- The card has **6 stamps**. The campaign runs **26 December 2026 – 3 January 2027**.
+- Staff use a web dashboard on a tablet.
+
+### Hard scope boundaries (never cross these)
+
+We do NOT build, integrate with or touch:
+
+- Cash Match tickets, cashout tickets or ticket printing
+- Ticket scanning, payments or any money movement
+- Gaming machines or the existing casino management software
+
+The card is a **visit record only**. Every card view and pass must show:
+`Visit record only. Not a redeemable ticket.`
+
+Age (18+) and self-exclusion checks are done by staff checking ID at the door. The app does not
+implement them. An optional "ID checked" tick on the approval screen records who checked and when.
+
+## 2. Roles
+
+- **Claude (developer):** writes code, tests, migrations and docs, in small reviewable changes.
+- **Owner (reviewer):** reviews every change, tests on real phones, owns all accounts, certificates,
+  keys and passwords. Claude never asks for or handles a password, private key or certificate content.
+
+## 3. Technology (current choices, NOT mandatory)
+
+The stack below is the current choice and **can be changed at any time** by the owner. Keep the code
+structured so that swapping one piece touches as few files as possible (see section 4).
+
+| Layer | Current choice |
+| --- | --- |
+| Framework | Next.js (latest stable, App Router) + TypeScript (strict) |
+| Hosting | Vercel |
+| Database | PostgreSQL (Supabase, UK/EU region) |
+| ORM / migrations | Prisma |
+| Staff auth | Supabase Auth (email + password); roles stored in our `staff` table |
+| Styling | Tailwind CSS |
+| Apple Wallet | `passkit-generator` + Node's built-in `http2` for APNs push |
+| Google Wallet | Google Wallet REST API, `google-auth-library`, `jsonwebtoken` |
+| QR scanning | `html5-qrcode` (browser camera on the staff tablet) |
+| Tests | Vitest (unit/rules), Playwright (end-to-end journeys) |
+| Package manager | pnpm |
+
+Before replacing or adding a major dependency, **ask the owner first** and record the decision in
+`docs/decisions.md` (date, what changed, why).
+
+### Free tools for development and testing (default)
+
+Development and testing must cost £0. Do not add any paid service, paid plan or paid library
+without the owner's approval.
+
+| Need | Free option used during development |
+| --- | --- |
+| Hosting | Local `pnpm dev`; Vercel Hobby with the free `*.vercel.app` address for phone testing |
+| Database | Supabase Free project (it pauses after a week unused; just resume it) |
+| Google Wallet | Wallet Console demo mode with the owner's test Google accounts |
+| Apple Wallet | **Switched off** until the owner adds the Apple certificate (see feature flags) |
+| NFC | Printed QR codes pointing at the same URLs; real tags later |
+| Domain | Not needed; use the `*.vercel.app` address |
+
+Paid plans (Vercel Pro, Supabase Pro, Apple Developer Program, a domain) come only when going live,
+and only after the owner approves them.
+
+### Feature flags
+
+Each Wallet is switched on automatically only when its environment variables are present:
+
+- `isAppleWalletEnabled()` → true only if all `APPLE_*` variables are set
+- `isGoogleWalletEnabled()` → true only if all `GOOGLE_*` variables are set
+
+When a Wallet is off: hide its "Add to Wallet" button, skip its update calls, and keep the web card
+(`/card/[token]`) working. Write the Apple code fully, with unit tests against a mocked signer, so it
+works as soon as the certificate is added. The app must build, run and pass all tests with **no**
+Wallet variables set.
+
+## 4. Architecture rules (to keep the stack swappable)
+
+- **The database is the single source of truth.** Wallet passes are copies generated from it.
+  Never read stamp counts back from a Wallet.
+- **All business rules live in `src/domain/`**, as plain TypeScript with no framework, database or
+  vendor imports. This is where stamp rules are written and unit-tested.
+- **Every external service sits behind an interface** in `src/ports/`, with implementations in
+  `src/adapters/`:
+  - `CardRepository`, `VisitRepository`, … → `adapters/db/prisma/`
+  - `WalletProvider` (create pass, update pass, get "add to wallet" link) → `adapters/wallet/apple/`,
+    `adapters/wallet/google/`
+  - `StaffAuth` → `adapters/auth/supabase/`
+  Swapping Prisma, Supabase or a Wallet library must only touch its adapter folder and the wiring in
+  `src/config/container.ts`.
+- Route handlers and pages stay thin: validate input (zod), call a domain service, return the result.
+- Wallet updates run **after** the database transaction commits. A Wallet failure must never undo a
+  stamp; log it and retry.
+
+### Suggested layout
+
+```
+src/
+  app/                  # Next.js routes
+    join/[venue]/       # registration (NFC tag 1 / QR)
+    checkin/[venue]/    # check-in (NFC tag 2 / QR)
+    card/[token]/       # web card fallback
+    dashboard/          # staff screens: today, customers, activity, campaign, export
+    api/
+      apple/v1/...      # Apple pass web service (see section 7)
+      ...
+  domain/               # stamp rules, campaign rules, types — no vendor imports
+  ports/                # interfaces
+  adapters/             # db, wallet/apple, wallet/google, auth
+  config/               # env parsing (zod), dependency wiring
+prisma/                 # schema + migrations + seed
+tests/                  # vitest + playwright
+docs/decisions.md       # architecture decision log
+```
+
+## 5. Data model
+
+| Table | Key columns |
+| --- | --- |
+| `venues` | id, name, slug (`welling`), latitude, longitude |
+| `campaigns` | id, venue_id, name, starts_at, ends_at, stamp_count (6), stamp_labels (json) |
+| `customers` | id, full_name, mobile, consent_at, created_at |
+| `cards` | id, customer_id, campaign_id, public_code (e.g. `WEL-0001`), token (random 128-bit, unique), status (active / completed / expired), stamps, updated_at |
+| `visits` | id, card_id, source (nfc / qr / staff_scan), status (pending / approved / rejected / voided), requested_at, decided_at, staff_id, id_checked, reason |
+| `staff` | id, auth_user_id, name, role (staff / manager), venue_id |
+| `apple_devices` | device_library_id, push_token, card_id (unique pair device + card) |
+| `audit_log` | id, staff_id, action, target_type, target_id, details (json), at |
+
+Festive stamp labels, in order: `£5 Cash Match`, `Stamp only`, `£5 Cash Match`, `Stamp only`,
+`£10 Cash Match`, `£20 Cash Match`. These are **display text only**; the app issues nothing.
+
+## 6. Business rules (must be enforced in the domain AND the database)
+
+1. A stamp is added only when a staff member approves a visit.
+2. At most **one approved visit per card per calendar day**, Europe/London time
+   (unique index on card + London date of approval).
+3. `stamps` never exceeds the campaign's `stamp_count`. At 6/6 the card becomes `completed`.
+4. No approvals before `starts_at` or after `ends_at`. After the end date the card shows `expired`.
+5. Approval and the stamp increment happen in **one transaction**, so double taps cannot add two stamps.
+6. Voiding a stamp is manager-only, needs a reason, and is written to `audit_log`.
+7. Every approve, reject, void and settings change is written to `audit_log` with the staff id.
+
+Open decisions (ask the owner, do not assume): whether registration counts as visit 1; registration
+fields beyond name + mobile; data retention period.
+
+## 7. Wallet integration notes
+
+Verify every detail below against Apple's and Google's current developer docs before implementing.
+
+### Google Wallet (Loyalty card)
+- One `LoyaltyClass` per campaign; one `LoyaltyObject` per card (`<issuerId>.<cardId>`).
+- Object holds: account name, card code, stamps as "n / 6", visit list (text modules), QR barcode =
+  card token, valid time interval = campaign dates.
+- "Add to Google Wallet": a JWT signed with the service account → `https://pay.google.com/gp/v/save/<jwt>`.
+- On each approved stamp: `PATCH` the object.
+- No `merchantLocations` / nearby notifications in version 1.
+- Until publishing access is granted, only test accounts listed in the Wallet Console can save passes.
+
+### Apple Wallet (store card)
+- Signed `.pkpass` served as `application/vnd.apple.pkpass`.
+- `pass.json`: passTypeIdentifier, teamIdentifier, serialNumber (card id), authenticationToken
+  (random, ≥ 16 chars), webServiceURL, QR barcode (card token), expirationDate, venue location,
+  front fields (stamps, name, venue, code), back fields (labels, dates, disclaimer), changeMessage
+  such as `Stamp %@ recorded`.
+- Strip image shows filled stamps: 7 pre-rendered images (0–6).
+- Pass web service endpoints (all require `Authorization: ApplePass <authenticationToken>`):
+  - `POST /v1/devices/{deviceLibraryIdentifier}/registrations/{passTypeIdentifier}/{serialNumber}`
+  - `DELETE` same path
+  - `GET /v1/devices/{deviceLibraryIdentifier}/registrations/{passTypeIdentifier}?passesUpdatedSince=`
+  - `GET /v1/passes/{passTypeIdentifier}/{serialNumber}` (honour `If-Modified-Since`)
+  - `POST /v1/log`
+- On each approved stamp: send an empty APNs push (topic = pass type id, pass certificate auth) to
+  every registered push token; the device then fetches the new pass.
+
+## 8. Security and privacy
+
+- **Never commit secrets.** All keys and certificates come from environment variables (section 9).
+  `.env*` files are git-ignored; keep `.env.example` with names only, no values.
+- Card tokens: `crypto.randomBytes(16)` encoded base64url. Never put sequential ids in public URLs.
+- Customer data: name + mobile only. Show the privacy notice and require the consent tick.
+- Staff routes require login; manager-only actions check the role on the server, not just in the UI.
+- Rate-limit registration and check-in endpoints.
+- Validate all input with zod. Never log tokens, mobile numbers or keys.
+
+## 9. Environment variables
+
+```
+DATABASE_URL=
+DIRECT_URL=
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+APP_BASE_URL=
+APPLE_PASS_TYPE_ID=
+APPLE_TEAM_ID=
+APPLE_PASS_CERT_PEM=        # base64
+APPLE_PASS_KEY_PEM=         # base64
+APPLE_PASS_KEY_PASSPHRASE=
+APPLE_WWDR_CERT_PEM=        # base64
+GOOGLE_WALLET_ISSUER_ID=
+GOOGLE_SERVICE_ACCOUNT_JSON= # base64
+```
+
+If a Wallet's variables are missing, that Wallet is switched off (see "Feature flags" in section 3)
+and the web card still works.
+
+## 10. Commands
+
+```
+pnpm install
+pnpm dev                 # local dev server
+pnpm test                # vitest
+pnpm test:e2e            # playwright
+pnpm lint && pnpm typecheck
+pnpm prisma migrate dev  # create/apply migrations locally
+pnpm prisma db seed      # demo venue, campaign, staff and fictional customers
+```
+
+## 11. How to work
+
+- Work in **small changes**, one feature per branch/PR, following the build plan below.
+- Before coding a feature, state the plan in 3–6 lines; after coding, summarise what changed and how
+  the owner can test it.
+- Every domain rule gets unit tests. Every customer or staff journey gets a Playwright test.
+- Run `pnpm lint`, `pnpm typecheck` and `pnpm test` before saying a task is done.
+- Seed data uses clearly fictional names (e.g. "Demo Alex").
+- Do not change the scope boundaries in section 1 or the rules in section 6 without the owner's approval.
+- If something is unclear, ask the owner rather than guessing.
+
+### Build plan
+
+| Day | Build | Owner tests |
+| --- | --- | --- |
+| 1 | Setup, schema + migrations, domain rules + tests, registration page, web card | Register test customers, check rules |
+| 2 | Staff login + roles, Today screen, approve/reject, QR scan, Customers, Activity | Approve/reject on a tablet |
+| 3 | Google Wallet class/object, save link, updates | Add pass on Android (demo mode) |
+| 4 | Apple pass, strip images, web service, APNs push (behind the feature flag, mocked tests) | Review code; add pass on iPhone once the Apple account is paid |
+| 5 | Deploy to Vercel, Campaign + Export screens, e2e tests, fixes | Full journey on real phones |
+| 6 | Fixes from trial | Program NFC tags, QR codes, staff trial at Welling |
+
+### Definition of done
+- Works on iPhone Safari and Android Chrome, and on a tablet for the dashboard.
+- Tests pass, no type or lint errors, no secrets in the diff.
+- The owner has reviewed it.

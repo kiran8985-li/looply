@@ -59,6 +59,41 @@ test.describe("campaign", () => {
     await expect(page.getByRole("status")).toContainText(/saved/i);
   });
 
+  test("shortening the card asks before it throws labels away", async ({ page }) => {
+    await signIn(page, /Demo Pat/);
+    await page.goto("/dashboard/campaign");
+
+    // Six labels on screen; ask for four.
+    await page.getByLabel("Stamps on a card").fill("4");
+
+    // The two that would go are named, before anything is saved.
+    await expect(page.getByText(/This removes 2 labels/i)).toBeVisible();
+    await expect(page.getByText("£10 Cash Match")).toBeVisible();
+    await expect(page.getByText("£20 Cash Match")).toBeVisible();
+
+    // Saving without ticking is refused, and nothing changes.
+    await save(page);
+    await expect(page.getByRole("status")).toContainText(/removes 2 labels/i);
+    await page.reload();
+    expect(await page.getByLabel("Stamps on a card").inputValue()).toBe("6");
+
+    // Ticking it through does save.
+    await page.getByLabel("Stamps on a card").fill("4");
+    await page.getByRole("checkbox", { name: /remove those labels/i }).check();
+    await save(page);
+    await expect(page.getByRole("status")).toContainText(/saved/i);
+    expect(await page.getByLabel("Stamps on a card").inputValue()).toBe("4");
+
+    // Put the seeded campaign back: six stamps, with their original labels.
+    await page.getByLabel("Stamps on a card").fill("6");
+    await save(page);
+    await expect(page.getByRole("status")).toContainText(/saved/i);
+    await page.getByRole("textbox", { name: "Stamp 5 label" }).fill("£10 Cash Match");
+    await page.getByRole("textbox", { name: "Stamp 6 label" }).fill("£20 Cash Match");
+    await save(page);
+    await expect(page.getByRole("status")).toContainText(/saved/i);
+  });
+
   test("the campaign cannot end before it starts", async ({ page }) => {
     await signIn(page, /Demo Pat/);
     await page.goto("/dashboard/campaign");

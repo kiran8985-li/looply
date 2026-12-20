@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { campaignChanges, checkCampaignEdit } from "@/domain/services/edit-campaign";
+import {
+  campaignChanges,
+  checkCampaignEdit,
+  labelsDroppedBy,
+} from "@/domain/services/edit-campaign";
 import type { Campaign } from "@/domain/types";
 
 const before: Campaign = {
@@ -74,7 +78,7 @@ describe("checkCampaignEdit", () => {
     expect(out.ok).toBe(true);
   });
 
-  it("pads missing labels and trims the extra ones", () => {
+  it("pads missing labels", () => {
     const out = checkCampaignEdit(
       { ...good, stampCount: 4, stampLabels: ["one", "two"] },
       { highestStampsHeld: 0 },
@@ -116,5 +120,70 @@ describe("campaignChanges", () => {
     );
     expect(out.ok).toBe(true);
     if (out.ok) expect(campaignChanges(before, out.edit)).toHaveProperty("stampLabels");
+  });
+});
+
+
+describe("labelsDroppedBy", () => {
+  it("names the labels past the new count", () => {
+    expect(labelsDroppedBy(4, ["a", "b", "c", "d", "e", "f"])).toEqual(["e", "f"]);
+  });
+
+  it("ignores blank ones, which are nothing to mourn", () => {
+    expect(labelsDroppedBy(4, ["a", "b", "c", "d", "   ", "f"])).toEqual(["f"]);
+  });
+
+  it("is empty when the card is not being shortened", () => {
+    expect(labelsDroppedBy(6, ["a", "b", "c", "d", "e", "f"])).toEqual([]);
+    expect(labelsDroppedBy(9, ["a", "b"])).toEqual([]);
+  });
+});
+
+describe("confirming that labels will be removed", () => {
+  const shortening = { ...good, stampCount: 4 };
+
+  it("refuses to drop labels until the manager confirms", () => {
+    const out = checkCampaignEdit(shortening, { highestStampsHeld: 0 });
+    expect(out).toMatchObject({ ok: false, field: "stampLabels", needsConfirmation: true });
+    if (!out.ok && "dropping" in out) expect(out.dropping).toEqual(["e", "f"]);
+  });
+
+  it("names the labels in the message, so the manager knows what they are losing", () => {
+    const out = checkCampaignEdit(shortening, { highestStampsHeld: 0 });
+    expect(out.ok).toBe(false);
+    if (!out.ok) {
+      expect(out.message).toContain("\u201ce\u201d");
+      expect(out.message).toContain("\u201cf\u201d");
+      expect(out.message).toContain("4 stamps");
+    }
+  });
+
+  it("goes ahead once confirmed", () => {
+    const out = checkCampaignEdit(
+      { ...shortening, confirmDroppedLabels: true },
+      { highestStampsHeld: 0 },
+    );
+    expect(out.ok).toBe(true);
+    if (out.ok) expect(out.edit.stampLabels).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("needs no confirmation when the dropped labels are blank", () => {
+    const out = checkCampaignEdit(
+      { ...good, stampCount: 4, stampLabels: ["a", "b", "c", "d", "  ", ""] },
+      { highestStampsHeld: 0 },
+    );
+    expect(out.ok).toBe(true);
+  });
+
+  it("needs no confirmation when the card is not shortened", () => {
+    expect(checkCampaignEdit(good, { highestStampsHeld: 0 }).ok).toBe(true);
+  });
+
+  it("still refuses an edit that would cost a customer a stamp, confirmed or not", () => {
+    const out = checkCampaignEdit(
+      { ...good, stampCount: 2, confirmDroppedLabels: true },
+      { highestStampsHeld: 5 },
+    );
+    expect(out).toMatchObject({ ok: false, field: "stampCount" });
   });
 });

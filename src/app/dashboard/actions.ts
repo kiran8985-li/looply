@@ -31,7 +31,14 @@ function deps() {
   };
 }
 
-export type ActionState = { message: string; ok: boolean } | null;
+export type ActionState =
+  | {
+      message: string;
+      ok: boolean;
+      /** Set when the manager must confirm that labels will be removed before it saves. */
+      needsConfirmation?: boolean;
+    }
+  | null;
 
 const idSchema = z.string().uuid();
 
@@ -171,8 +178,21 @@ export async function saveCampaignAction(_prev: ActionState, form: FormData): Pr
 
   const stampLabels = form.getAll("stampLabels").map((value) => String(value));
   const highestStampsHeld = await campaigns.highestStampsHeld(found.campaign.id);
-  const checked = checkCampaignEdit({ ...parsed.data, stampLabels }, { highestStampsHeld });
-  if (!checked.ok) return { ok: false, message: checked.message };
+  const checked = checkCampaignEdit(
+    {
+      ...parsed.data,
+      stampLabels,
+      confirmDroppedLabels: form.get("confirmDroppedLabels") === "yes",
+    },
+    { highestStampsHeld },
+  );
+  if (!checked.ok) {
+    return {
+      ok: false,
+      message: checked.message,
+      ...("needsConfirmation" in checked ? { needsConfirmation: true } : {}),
+    };
+  }
 
   const changes = campaignChanges(found.campaign, checked.edit);
   if (Object.keys(changes).length === 0) return { ok: true, message: "Nothing changed." };

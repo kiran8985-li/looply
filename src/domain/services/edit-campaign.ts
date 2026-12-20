@@ -18,12 +18,28 @@ export type CampaignEdit = {
 
 export type CampaignEditOutcome =
   | { ok: true; edit: CampaignEdit }
-  | { ok: false; field: keyof CampaignEdit; message: string };
+  | { ok: false; field: keyof CampaignEdit; message: string }
+  /**
+   * The edit is sound, but saving it would throw away labels the manager has not said goodbye
+   * to. Nothing is written until they confirm.
+   */
+  | { ok: false; field: "stampLabels"; needsConfirmation: true; dropping: string[]; message: string };
 
 export type CampaignEditContext = {
   /** The most stamps any card on this campaign currently holds. */
   highestStampsHeld: number;
 };
+
+/**
+ * The labels that would be lost by shortening the card: the ones past the new stamp count that
+ * actually say something. A blank one is nothing to mourn.
+ */
+export function labelsDroppedBy(stampCount: number, stampLabels: string[]): string[] {
+  return stampLabels
+    .slice(Math.max(0, stampCount))
+    .map((label) => label.trim())
+    .filter((label) => label.length > 0);
+}
 
 export function checkCampaignEdit(
   input: {
@@ -32,6 +48,8 @@ export function checkCampaignEdit(
     endsAt: string;
     stampCount: number;
     stampLabels: string[];
+    /** Set when the manager has seen which labels would go and said yes. */
+    confirmDroppedLabels?: boolean;
   },
   context: CampaignEditContext,
 ): CampaignEditOutcome {
@@ -62,6 +80,22 @@ export function checkCampaignEdit(
       message:
         `A customer already holds ${context.highestStampsHeld} stamps, so the card cannot be ` +
         `shortened to ${input.stampCount}. Nobody loses a stamp they have earned.`,
+    };
+  }
+
+  // Shortening the card throws labels away. A mistyped number should not cost a manager the
+  // text they wrote, so this stops once and says exactly what would go.
+  const dropping = labelsDroppedBy(input.stampCount, input.stampLabels);
+  if (dropping.length > 0 && input.confirmDroppedLabels !== true) {
+    const list = dropping.map((label) => `“${label}”`).join(", ");
+    return {
+      ok: false,
+      field: "stampLabels",
+      needsConfirmation: true,
+      dropping,
+      message:
+        `Shortening the card to ${input.stampCount} stamps removes ${dropping.length} ` +
+        `label${dropping.length === 1 ? "" : "s"}: ${list}. Confirm below to go ahead.`,
     };
   }
 

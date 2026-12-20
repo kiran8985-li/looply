@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveCampaignAction, type ActionState } from "../actions";
 
 type Campaign = {
@@ -19,6 +19,13 @@ export function CampaignForm({
   highestStampsHeld: number;
 }) {
   const [state, submit, pending] = useActionState<ActionState, FormData>(saveCampaignAction, null);
+  const [stampCount, setStampCount] = useState(campaign.stampCount);
+
+  // Which of the labels on screen would be thrown away by the count as it stands now.
+  const dropping = campaign.stampLabels
+    .slice(Math.max(0, stampCount))
+    .map((label) => label.trim())
+    .filter((label) => label.length > 0);
 
   return (
     <form action={submit} className="mt-5 max-w-xl space-y-5">
@@ -92,6 +99,7 @@ export function CampaignForm({
           max={20}
           required
           defaultValue={campaign.stampCount}
+          onChange={(event) => setStampCount(Number(event.target.value))}
           className="mt-1 w-28 rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
         />
         <p className="mt-1 text-xs text-merkur-deep/60">
@@ -100,6 +108,35 @@ export function CampaignForm({
             : "No stamps have been given yet."}
         </p>
       </div>
+
+      {dropping.length > 0 || state?.needsConfirmation ? (
+        <div className="rounded-xl border-2 border-red-200 bg-red-50 p-4">
+          <p className="text-sm font-bold text-red-900">
+            {dropping.length > 0
+              ? `This removes ${dropping.length} label${dropping.length === 1 ? "" : "s"}.`
+              : "This removes labels."}
+          </p>
+          {dropping.length > 0 ? (
+            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-red-900">
+              {dropping.map((label, index) => (
+                <li key={`${index}-${label}`}>{label}</li>
+              ))}
+            </ul>
+          ) : null}
+          <label className="mt-3 flex items-start gap-2 text-sm font-medium text-red-900">
+            <input
+              type="checkbox"
+              name="confirmDroppedLabels"
+              value="yes"
+              className="mt-0.5 size-5 shrink-0"
+            />
+            <span>
+              Yes, remove {dropping.length === 1 ? "that label" : "those labels"}. Customers keep
+              every stamp they have already earned.
+            </span>
+          </label>
+        </div>
+      ) : null}
 
       <fieldset className="rounded-xl bg-white p-4 shadow-sm">
         <legend className="text-sm font-semibold">Stamp labels</legend>

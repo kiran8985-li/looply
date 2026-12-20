@@ -68,10 +68,9 @@ export function getContainer(): Container {
     auditLog: new PrismaAuditLogRepository(),
     dashboard: new PrismaDashboardRepository(),
     auth: chooseStaffAuth(),
-    // Day 4 replaces the Apple placeholder. Until a Wallet's variables are present it stays
-    // switched off and the web card carries the stamps on its own.
+    // Apple Wallet is deferred (owner, 20 Dec 2026), so only Google is wired up. Until its
+    // variables are present it stays switched off and the web card carries the stamps alone.
     wallets: [
-      new DisabledWalletProvider("apple"),
       isGoogleWalletEnabled() ? new GoogleWalletProvider() : new DisabledWalletProvider("google"),
     ],
     walletSync: new PrismaWalletSyncQueue(),

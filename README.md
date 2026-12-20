@@ -45,4 +45,5 @@ pnpm test:e2e                # needs a seeded database
 Google Wallet is switched on by two environment variables; see `docs/google-wallet-setup.md`.
 With neither Wallet configured the web card carries the stamps on its own.
 
-Status: Days 1 to 3 built. Day 4 next: the Apple pass, its web service and APNs push.
+Status: Days 1 to 3 built, plus the Wallet retry work. Apple Wallet is deferred by the owner;
+Day 5 next: deploy to Vercel, Campaign and Export screens, end-to-end tests.

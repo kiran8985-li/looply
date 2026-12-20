@@ -3,7 +3,7 @@ import { getContainer } from "@/config/container";
 import { stampLabelsFor } from "@/domain/campaign";
 import { formatLondon } from "@/domain/london";
 import { cardStatusFor, stampsLabel, stampsRemaining } from "@/domain/stamp-rules";
-import { isAppleWalletEnabled, isGoogleWalletEnabled } from "@/config/features";
+import { isGoogleWalletEnabled } from "@/config/features";
 import { Disclaimer } from "@/components/Disclaimer";
 import { StampGrid } from "@/components/StampGrid";
 
@@ -88,32 +88,22 @@ export default async function CardPage({ params, searchParams }: Props) {
 
       <section className="mt-6 rounded-xl bg-white p-4 shadow-sm">
         <h2 className="text-sm font-semibold">Add to your phone</h2>
-        {isGoogleWalletEnabled() || isAppleWalletEnabled() ? (
+        {isGoogleWalletEnabled() ? (
           <div className="mt-3 space-y-2">
-            {isGoogleWalletEnabled() ? (
-              <a
-                href={`/api/wallet/google?token=${encodeURIComponent(token)}`}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-merkur-ink px-4 py-3.5 text-base font-bold text-white"
-              >
-                Add to Google Wallet
-              </a>
-            ) : null}
-            {isAppleWalletEnabled() ? (
-              <a
-                href={`/api/wallet/apple?token=${encodeURIComponent(token)}`}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-merkur-ink px-4 py-3.5 text-base font-bold text-white"
-              >
-                Add to Apple Wallet
-              </a>
-            ) : null}
+            <a
+              href={`/api/wallet/google?token=${encodeURIComponent(token)}`}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-merkur-ink px-4 py-3.5 text-base font-bold text-white"
+            >
+              Add to Google Wallet
+            </a>
             <p className="text-xs text-merkur-deep/70">
               The pass updates by itself when staff add a stamp.
             </p>
           </div>
         ) : (
           <p className="mt-2 text-sm text-merkur-deep/80">
-            Apple Wallet and Google Wallet are not switched on yet. Save this page to your home
-            screen — the stamps on it are the real record.
+            Google Wallet is not switched on yet. Save this page to your home screen — the stamps
+            on it are the real record.
           </p>
         )}
       </section>

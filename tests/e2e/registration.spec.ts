@@ -83,7 +83,7 @@ test.describe("registration", () => {
 });
 
 test.describe("wallet buttons", () => {
-  test("no Wallet is offered while neither is configured, and the card still works", async ({
+  test("no Wallet is offered while Google is not configured, and the card still works", async ({
     page,
   }) => {
     await page.goto("/join/demo");
@@ -94,7 +94,6 @@ test.describe("wallet buttons", () => {
     await page.waitForURL(/\/card\//);
 
     await expect(page.getByRole("link", { name: /Add to Google Wallet/i })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /Add to Apple Wallet/i })).toHaveCount(0);
     await expect(page.getByText(/not switched on yet/i)).toBeVisible();
     // The stamps are the real record, with or without a Wallet.
     await expect(page.getByText("0 / 6")).toBeVisible();

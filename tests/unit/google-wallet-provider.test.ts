@@ -42,20 +42,24 @@ const subject: PassSubject = {
 };
 
 function fakeApi(existing: { classes?: string[]; objects?: string[] } = {}) {
-  const classes = new Set(existing.classes ?? []);
+  const classes = new Map<string, LoyaltyClassPayload>(
+    (existing.classes ?? []).map((id) => [id, { id } as LoyaltyClassPayload]),
+  );
   const objects = new Set(existing.objects ?? []);
   const calls = {
     insertClass: vi.fn(async (p: LoyaltyClassPayload) => {
-      classes.add(p.id);
+      classes.set(p.id, p);
     }),
-    patchClass: vi.fn(async () => undefined),
+    patchClass: vi.fn(async (id: string, p: Partial<LoyaltyClassPayload>) => {
+      classes.set(id, { ...classes.get(id), ...p } as LoyaltyClassPayload);
+    }),
     insertObject: vi.fn(async (p: LoyaltyObjectPayload) => {
       objects.add(p.id);
     }),
     patchObject: vi.fn(async () => undefined),
   };
   const api: WalletApi = {
-    getClass: async (id) => (classes.has(id) ? ({ id } as LoyaltyClassPayload) : null),
+    getClass: async (id) => classes.get(id) ?? null,
     getObject: async (id) => (objects.has(id) ? ({ id } as LoyaltyObjectPayload) : null),
     ...calls,
   };
@@ -93,6 +97,56 @@ describe("GoogleWalletProvider", () => {
     await p.addToWalletUrl(subject);
     await p.addToWalletUrl({ ...subject, card: { ...subject.card, id: "card-2" } });
     expect(f.insertClass).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not rewrite a class that already matches the campaign", async () => {
+    const f = fakeApi();
+    const p = provider(f.api);
+    await p.addToWalletUrl(subject);
+    await p.addToWalletUrl({ ...subject, card: { ...subject.card, id: "card-2" } });
+    expect(f.patchClass).not.toHaveBeenCalled();
+  });
+
+  it("patches the class when the campaign's stamp labels or name change", async () => {
+    const f = fakeApi();
+    const p = provider(f.api);
+    await p.addToWalletUrl(subject);
+    const edited = {
+      ...subject,
+      campaign: { ...subject.campaign, name: "Festive Plus", stampLabels: ["x", "b", "c", "d", "e", "f"] },
+    };
+    await p.addToWalletUrl(edited);
+    expect(f.patchClass).toHaveBeenCalledTimes(1);
+    const [, sent] = f.patchClass.mock.calls[0] as unknown as [string, Partial<LoyaltyClassPayload>];
+    expect(sent.programName).toBe("Festive Plus card");
+    expect(JSON.stringify(sent.textModulesData)).toContain("1. x");
+    // Google owns the review status once the design is approved; it is never sent back.
+    expect(sent).not.toHaveProperty("reviewStatus");
+
+    // And once patched, the next call finds it current and writes nothing more.
+    await p.addToWalletUrl(edited);
+    expect(f.patchClass).toHaveBeenCalledTimes(1);
+  });
+
+  it("also brings the class up to date when a stamp is pushed", async () => {
+    const f = fakeApi({ objects: [`${ISSUER}.card-card-1`] });
+    const p = provider(f.api);
+    await p.updatePass(subject, "Stamp 2 recorded");
+    expect(f.insertClass).toHaveBeenCalledTimes(1);
+    await p.updatePass(subject, "Stamp 2 recorded");
+    expect(f.patchClass).not.toHaveBeenCalled();
+  });
+
+  it("sends the web card link and campaign dates with the stamp patch", async () => {
+    const f = fakeApi({ objects: [`${ISSUER}.card-card-1`] });
+    await provider(f.api).updatePass(subject, "Stamp 2 recorded");
+    expect(f.patchObject).toHaveBeenCalledWith(
+      `${ISSUER}.card-card-1`,
+      expect.objectContaining({
+        linksModuleData: { uris: [expect.objectContaining({ uri: expect.stringContaining("/card/Zm9vYmFyYmF6cXV4") })] },
+        validTimeInterval: expect.any(Object),
+      }),
+    );
   });
 
   it("creates the object and returns a save link", async () => {
@@ -192,5 +246,26 @@ describe("readServiceAccount", () => {
       JSON.stringify({ client_email: "a@b.invalid" }),
     ).toString("base64");
     expect(() => readServiceAccount()).toThrow(/client_email or private_key/);
+  });
+});
+
+describe("GoogleWalletApi request timeout", () => {
+  it("gives up on a call that hangs, instead of holding up the counter", async () => {
+    const { GoogleWalletApi } = await import("@/adapters/wallet/google/api");
+    const hang = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "TimeoutError")),
+            );
+          }),
+      );
+
+    // 20 ms rather than the real ten seconds, so the test is instant.
+    const api = new GoogleWalletApi(serviceAccount, "https://walletobjects.invalid", 20);
+    await expect(api.getClass("x")).rejects.toThrow();
+    hang.mockRestore();
   });
 });

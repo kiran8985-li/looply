@@ -32,3 +32,8 @@
 | 2026-12-20 | `updatePass` does nothing when the object does not exist | The customer may never have saved the pass. Not an error |
 | 2026-12-20 | Classes are created with `reviewStatus: UNDER_REVIEW` | Google reviews the design before the public can save a pass; until then only Wallet Console test accounts can |
 
+| 2026-12-20 | Wallet pushes retry twice (250 ms, 750 ms), then a failure is saved in `wallet_sync_failures`; `pnpm wallet:retry` catches the passes up | A Wallet failure must never undo a stamp, but a pass left one stamp behind should not stay that way. The record holds no pass content: catch-up rebuilds from the database, the source of truth. Not scheduled yet; a cron route needs a secret and is a Day 5 decision |
+| 2026-12-20 | Google class is patched when what Google holds differs from the campaign; `reviewStatus` is never sent back | Campaign edits (Day 5) must reach saved passes. Google moves the review status forward itself |
+| 2026-12-20 | `accountName` shortened to 20 characters ("Alexander H."); web card link added to the object as `linksModuleData` | Google's guidance for small screens; the link goes on the object because the card token is a per-customer secret |
+| 2026-12-20 | Google API calls time out after 10 seconds | `fetch` has no timeout of its own, and calls are now retried. Without this, Google hanging would hold up the staff member who just tapped Approve, three times over |
+

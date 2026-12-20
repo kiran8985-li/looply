@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
+import { retryFailedWalletPushes } from "@/domain/services/wallet-push";
 import { approveVisit, rejectVisit, scanAndApprove, voidStamp } from "@/domain/services/decide-visit";
 import { fixedClock } from "@/ports/clock";
 import type { StaffMember } from "@/ports/auth";
@@ -63,6 +64,9 @@ function fakeDeps(over: { view?: CardView | null; visitStatus?: "pending" | "app
     reason: null,
   }));
   const record = vi.fn(async () => undefined);
+  const syncRecord = vi.fn(async () => undefined);
+  const syncClear = vi.fn(async () => undefined);
+  const sleep = vi.fn(async () => undefined);
 
   return {
     deps: {
@@ -94,6 +98,12 @@ function fakeDeps(over: { view?: CardView | null; visitStatus?: "pending" | "app
       },
       auditLog: { record },
       wallets: over.wallets ?? [],
+      walletSync: {
+        recordFailure: syncRecord,
+        clear: syncClear,
+        listPending: async () => [],
+      },
+      sleep,
       clock: fixedClock(NOW),
     },
     approve,
@@ -101,6 +111,9 @@ function fakeDeps(over: { view?: CardView | null; visitStatus?: "pending" | "app
     voidWrite,
     createPending,
     record,
+    syncRecord,
+    syncClear,
+    sleep,
   };
 }
 
@@ -192,6 +205,153 @@ describe("approveVisit", () => {
     expect(outcome).toMatchObject({ ok: true, stamps: 2 });
     expect(f.approve).toHaveBeenCalled();
     errors.mockRestore();
+  });
+});
+
+describe("Wallet push retries", () => {
+  const failing = (times: number, kind: "google" | "apple" = "google") => {
+    let calls = 0;
+    const updatePass = vi.fn(async () => {
+      calls++;
+      if (calls <= times) throw new Error("Google is down");
+    });
+    const wallet: WalletProvider = {
+      kind,
+      isEnabled: () => true,
+      addToWalletUrl: async () => null,
+      updatePass,
+    };
+    return { wallet, updatePass };
+  };
+
+  it("retries with backoff and succeeds without recording a failure", async () => {
+    const { wallet, updatePass } = failing(2);
+    const f = fakeDeps({ wallets: [wallet] });
+    const outcome = await approveVisit(f.deps, { visitId: "visit-1", staff, idChecked: false });
+    expect(outcome).toMatchObject({ ok: true, stamps: 2 });
+    expect(updatePass).toHaveBeenCalledTimes(3);
+    expect(f.sleep).toHaveBeenCalledTimes(2);
+    expect(f.syncRecord).not.toHaveBeenCalled();
+    expect(f.syncClear).toHaveBeenCalledWith("card-1", "google");
+  });
+
+  it("records a push that fails every try, and still keeps the stamp", async () => {
+    const { wallet, updatePass } = failing(99);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const f = fakeDeps({ wallets: [wallet] });
+    const outcome = await approveVisit(f.deps, { visitId: "visit-1", staff, idChecked: false });
+    expect(outcome).toMatchObject({ ok: true, stamps: 2 });
+    expect(updatePass).toHaveBeenCalledTimes(3);
+    expect(f.syncRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ cardId: "card-1", wallet: "google", error: "Google is down" }),
+    );
+    expect(f.syncClear).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it("survives the failure record itself failing", async () => {
+    const { wallet } = failing(99);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const f = fakeDeps({ wallets: [wallet] });
+    f.syncRecord.mockRejectedValue(new Error("db down"));
+    await expect(
+      approveVisit(f.deps, { visitId: "visit-1", staff, idChecked: false }),
+    ).resolves.toMatchObject({ ok: true });
+    errors.mockRestore();
+  });
+
+  it("pushes the completed status and today's date on the sixth stamp", async () => {
+    const updatePass = vi.fn(async () => undefined);
+    const wallet: WalletProvider = { kind: "google", isEnabled: () => true, addToWalletUrl: async () => null, updatePass };
+    const f = fakeDeps({
+      wallets: [wallet],
+      view: cardView({
+        card: { id: "card-1", publicCode: "WEL-0001", status: "active", stamps: 5 },
+        approvedDates: ["2026-12-27"],
+      }),
+    });
+    await approveVisit(f.deps, { visitId: "visit-1", staff, idChecked: false });
+    expect(updatePass).toHaveBeenCalledWith(
+      expect.objectContaining({
+        card: expect.objectContaining({ stamps: 6, status: "completed" }),
+        approvedDates: ["2026-12-27", "2026-12-28"],
+      }),
+      "Stamp 6 recorded",
+    );
+  });
+
+  it("pushes the lower count after a void", async () => {
+    const updatePass = vi.fn(async () => undefined);
+    const wallet: WalletProvider = { kind: "google", isEnabled: () => true, addToWalletUrl: async () => null, updatePass };
+    const f = fakeDeps({ wallets: [wallet], visitStatus: "approved" });
+    await voidStamp(f.deps, { visitId: "visit-1", staff: manager, reason: "Wrong card" });
+    expect(updatePass).toHaveBeenCalledWith(
+      expect.objectContaining({ card: expect.objectContaining({ stamps: 0 }) }),
+      expect.any(String),
+    );
+  });
+});
+
+describe("retryFailedWalletPushes", () => {
+  function setup(opts: { pushFails?: boolean; wallet?: boolean; view?: CardView | null } = {}) {
+    const updatePass = vi.fn(async () => {
+      if (opts.pushFails) throw new Error("still down");
+    });
+    const wallet: WalletProvider = {
+      kind: "google",
+      isEnabled: () => opts.wallet ?? true,
+      addToWalletUrl: async () => null,
+      updatePass,
+    };
+    const clear = vi.fn(async () => undefined);
+    const recordFailure = vi.fn(async () => undefined);
+    const view = opts.view === undefined ? cardView({ approvedDates: ["2026-12-27"] }) : opts.view;
+    const deps = {
+      cards: { findByCardId: async () => view } as unknown as import("@/ports/repositories").CardRepository,
+      wallets: [wallet],
+      walletSync: {
+        recordFailure,
+        clear,
+        listPending: async () => [{ cardId: "card-1", wallet: "google" as const, attempts: 1 }],
+      },
+      clock: fixedClock(NOW),
+      sleep: async () => undefined,
+    };
+    return { deps, updatePass, clear, recordFailure };
+  }
+
+  it("pushes the card's current database state and clears the record", async () => {
+    const s = setup();
+    const result = await retryFailedWalletPushes(s.deps);
+    expect(result).toEqual({ attempted: 1, succeeded: 1, failed: 0, dropped: 0 });
+    expect(s.updatePass).toHaveBeenCalledWith(
+      expect.objectContaining({ card: expect.objectContaining({ stamps: 1 }), approvedDates: ["2026-12-27"] }),
+      "Stamp 1 recorded",
+    );
+    expect(s.clear).toHaveBeenCalledWith("card-1", "google");
+  });
+
+  it("keeps the record when the push still fails", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup({ pushFails: true });
+    const result = await retryFailedWalletPushes(s.deps);
+    expect(result).toMatchObject({ attempted: 1, succeeded: 0, failed: 1 });
+    expect(s.recordFailure).toHaveBeenCalled();
+    expect(s.clear).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it("drops the record for a card that no longer exists", async () => {
+    const s = setup({ view: null });
+    expect(await retryFailedWalletPushes(s.deps)).toMatchObject({ dropped: 1, attempted: 0 });
+    expect(s.clear).toHaveBeenCalled();
+  });
+
+  it("leaves the record alone while the Wallet is switched off", async () => {
+    const s = setup({ wallet: false });
+    expect(await retryFailedWalletPushes(s.deps)).toMatchObject({ attempted: 0, dropped: 0 });
+    expect(s.updatePass).not.toHaveBeenCalled();
+    expect(s.clear).not.toHaveBeenCalled();
   });
 });
 

@@ -20,7 +20,14 @@ async function requireStaff(): Promise<StaffMember> {
 
 function deps() {
   const c = getContainer();
-  return { cards: c.cards, visits: c.visits, auditLog: c.auditLog, wallets: c.wallets, clock: c.clock };
+  return {
+    cards: c.cards,
+    visits: c.visits,
+    auditLog: c.auditLog,
+    wallets: c.wallets,
+    walletSync: c.walletSync,
+    clock: c.clock,
+  };
 }
 
 export type ActionState = { message: string; ok: boolean } | null;

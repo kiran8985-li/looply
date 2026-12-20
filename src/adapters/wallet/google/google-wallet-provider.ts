@@ -10,7 +10,13 @@ import { isGoogleWalletEnabled } from "@/config/features";
 import type { PassSubject, WalletProvider } from "@/ports/wallet";
 import { GoogleWalletApi, type WalletApi } from "./api";
 import { issuerId, readServiceAccount, type ServiceAccount } from "./credentials";
-import { buildLoyaltyClass, buildLoyaltyObject, classIdFor, objectIdFor } from "./payloads";
+import {
+  buildLoyaltyClass,
+  buildLoyaltyObject,
+  classIdFor,
+  containsAll,
+  objectIdFor,
+} from "./payloads";
 import { buildSaveUrl } from "./save-link";
 
 export class GoogleWalletProvider implements WalletProvider {
@@ -39,16 +45,27 @@ export class GoogleWalletProvider implements WalletProvider {
   }
 
   /**
-   * One class per campaign, created the first time it is needed and then left alone. The class
-   * is the design; the object is the customer's card.
+   * One class per campaign: created the first time it is needed, and patched when what Google
+   * holds no longer matches what the campaign now says (dates, stamp labels). Nothing is sent
+   * when it already matches, so a stamp does not cost a class write. The class is the design;
+   * the object is the customer's card.
    */
   private async ensureClass(subject: PassSubject): Promise<void> {
     const api = this.client();
     const id = classIdFor(this.issuerId(), subject.campaign.id);
-    if (await api.getClass(id)) return;
-    await api.insertClass(
-      buildLoyaltyClass(this.issuerId(), subject, { appBaseUrl: env().APP_BASE_URL }),
-    );
+    const wanted = buildLoyaltyClass(this.issuerId(), subject, { appBaseUrl: env().APP_BASE_URL });
+    const existing = await api.getClass(id);
+    if (!existing) {
+      await api.insertClass(wanted);
+      return;
+    }
+    // reviewStatus is Google's to move forward once the design is approved; never send it back.
+    const { reviewStatus: _reviewStatus, ...editable } = wanted;
+    if (!containsAll(existing, editable)) await api.patchClass(id, editable);
+  }
+
+  private objectPayload(subject: PassSubject) {
+    return buildLoyaltyObject(this.issuerId(), subject, { appBaseUrl: env().APP_BASE_URL });
   }
 
   /**
@@ -60,7 +77,7 @@ export class GoogleWalletProvider implements WalletProvider {
 
     const api = this.client();
     const objectId = objectIdFor(this.issuerId(), subject.card.id);
-    const payload = buildLoyaltyObject(this.issuerId(), subject);
+    const payload = this.objectPayload(subject);
 
     await this.ensureClass(subject);
     if (await api.getObject(objectId)) {
@@ -84,7 +101,7 @@ export class GoogleWalletProvider implements WalletProvider {
 
     const api = this.client();
     const objectId = objectIdFor(this.issuerId(), subject.card.id);
-    const payload = buildLoyaltyObject(this.issuerId(), subject);
+    const payload = this.objectPayload(subject);
 
     if (!(await api.getObject(objectId))) {
       // The customer never saved the pass, or it was created before the Wallet was switched on.
@@ -92,10 +109,15 @@ export class GoogleWalletProvider implements WalletProvider {
       return;
     }
 
+    // The campaign may have been edited since the class was last written (Day 5 Campaign screen).
+    await this.ensureClass(subject);
     await api.patchObject(objectId, {
       state: payload.state,
+      accountName: payload.accountName,
       loyaltyPoints: payload.loyaltyPoints,
       textModulesData: payload.textModulesData,
+      linksModuleData: payload.linksModuleData,
+      validTimeInterval: payload.validTimeInterval,
     });
   }
 }

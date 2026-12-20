@@ -16,6 +16,15 @@ import type { LoyaltyClassPayload, LoyaltyObjectPayload } from "./types";
 export const WALLET_SCOPE = "https://www.googleapis.com/auth/wallet_object.issuer";
 export const WALLET_BASE_URL = "https://walletobjects.googleapis.com/walletobjects/v1";
 
+/**
+ * How long one call to Google may take before we give up on it.
+ *
+ * `fetch` has no timeout of its own, and these calls are retried: without this, Google hanging
+ * would hold up the staff member who just tapped Approve, three times over. Ten seconds is far
+ * longer than a healthy call and short enough not to block a counter.
+ */
+export const WALLET_REQUEST_TIMEOUT_MS = 10_000;
+
 /** Everything the adapter needs from the network, so tests can replace it wholesale. */
 export interface WalletApi {
   getClass(classId: string): Promise<LoyaltyClassPayload | null>;
@@ -32,6 +41,7 @@ export class GoogleWalletApi implements WalletApi {
   constructor(
     serviceAccount: ServiceAccount,
     private readonly baseUrl: string = WALLET_BASE_URL,
+    private readonly timeoutMs: number = WALLET_REQUEST_TIMEOUT_MS,
   ) {
     this.auth = new GoogleAuth({
       credentials: {
@@ -57,6 +67,7 @@ export class GoogleWalletApi implements WalletApi {
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(this.timeoutMs),
     });
   }
 

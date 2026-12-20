@@ -66,7 +66,39 @@ export function buildLoyaltyClass(
   };
 }
 
-export function buildLoyaltyObject(issuerId: string, subject: PassSubject): LoyaltyObjectPayload {
+/** Google recommends 20 characters or fewer for `accountName`; longer text clips on small screens. */
+export const ACCOUNT_NAME_MAX = 20;
+
+/**
+ * Shorten a customer's name to fit the pass without a mid-word cut. A long name becomes the
+ * first name(s) plus the last name's initial ("Alexander Hamilton-Smythe" -> "Alexander H."),
+ * and only a single word that is itself too long is cut, with an ellipsis.
+ */
+export function shortAccountName(fullName: string, max: number = ACCOUNT_NAME_MAX): string {
+  const name = fullName.trim().replace(/\s+/g, " ");
+  if (Array.from(name).length <= max) return name;
+
+  const words = name.split(" ");
+  if (words.length > 1) {
+    const initial = `${Array.from(words[words.length - 1] ?? "")[0] ?? ""}.`;
+    for (let keep = words.length - 1; keep >= 1; keep--) {
+      const candidate = `${words.slice(0, keep).join(" ")} ${initial}`;
+      if (Array.from(candidate).length <= max) return candidate;
+    }
+  }
+  return `${Array.from(name).slice(0, max - 1).join("").trimEnd()}\u2026`;
+}
+
+/** The customer's own web card. The token is the card's secret, so this link lives on the object. */
+export function webCardUrl(appBaseUrl: string, cardToken: string): string {
+  return `${appBaseUrl.replace(/\/+$/, "")}/card/${encodeURIComponent(cardToken)}`;
+}
+
+export function buildLoyaltyObject(
+  issuerId: string,
+  subject: PassSubject,
+  options: { appBaseUrl: string },
+): LoyaltyObjectPayload {
   const { card, campaign } = subject;
 
   const visitList =
@@ -78,7 +110,7 @@ export function buildLoyaltyObject(issuerId: string, subject: PassSubject): Loya
     id: objectIdFor(issuerId, card.id),
     classId: classIdFor(issuerId, campaign.id),
     state: card.status === "expired" ? "EXPIRED" : card.status === "completed" ? "COMPLETED" : "ACTIVE",
-    accountName: subject.customerName,
+    accountName: shortAccountName(subject.customerName),
     accountId: card.publicCode,
     loyaltyPoints: {
       label: "Stamps",
@@ -95,10 +127,41 @@ export function buildLoyaltyObject(issuerId: string, subject: PassSubject): Loya
       { id: "visits", header: "Your visits", body: visitList },
       { id: "disclaimer", header: "Please note", body: VISIT_RECORD_DISCLAIMER },
     ],
+    linksModuleData: {
+      uris: [
+        {
+          id: "web-card",
+          uri: webCardUrl(options.appBaseUrl, subject.cardToken),
+          description: "View your card online",
+        },
+      ],
+    },
     validTimeInterval: {
       // TimeInterval takes DateTime objects, whose `date` is a full ISO 8601 value.
       start: { date: campaign.startsAt.toISOString() },
       end: { date: campaign.endsAt.toISOString() },
     },
   };
+}
+
+/**
+ * True when everything in `wanted` is already present, with the same values, in `actual`.
+ * Google adds fields of its own to what it stores (version, kind, defaults), so an exact
+ * comparison would always differ; only the fields we send matter.
+ */
+export function containsAll(actual: unknown, wanted: unknown): boolean {
+  if (Array.isArray(wanted)) {
+    return (
+      Array.isArray(actual) &&
+      actual.length === wanted.length &&
+      wanted.every((item, index) => containsAll(actual[index], item))
+    );
+  }
+  if (wanted !== null && typeof wanted === "object") {
+    if (actual === null || typeof actual !== "object" || Array.isArray(actual)) return false;
+    return Object.entries(wanted).every(([key, value]) =>
+      containsAll((actual as Record<string, unknown>)[key], value),
+    );
+  }
+  return actual === wanted;
 }

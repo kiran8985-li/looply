@@ -102,6 +102,7 @@ model Card {
   campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   visits     Visit[]
   devices    AppleDevice[]
+  walletSyncFailures WalletSyncFailure[]
 
   @@unique([customerId, campaignId])
   @@index([campaignId])
@@ -172,6 +173,27 @@ model AppleDevice {
   @@id([deviceLibraryId, cardId])
   @@index([cardId])
   @@map("apple_devices")
+}
+
+/// A Wallet push that still failed after its retries. One row per card and Wallet; a later
+/// run pushes the card's CURRENT state from the database (never a stored copy) and deletes the
+/// row, so the pass catches up even if no further stamp is ever approved.
+model WalletSyncFailure {
+  id            String   @id @default(uuid()) @db.Uuid
+  cardId        String   @map("card_id") @db.Uuid
+  /// "apple" or "google".
+  wallet        String
+  /// How many times a push for this card and Wallet has failed in total.
+  attempts      Int      @default(1)
+  /// A short error message. Never a token, key or customer detail.
+  lastError     String   @map("last_error")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastAttemptAt DateTime @default(now()) @map("last_attempt_at") @db.Timestamptz(3)
+  card          Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([cardId, wallet])
+  @@index([lastAttemptAt])
+  @@map("wallet_sync_failures")
 }
 
 model AuditLog {

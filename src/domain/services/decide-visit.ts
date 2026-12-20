@@ -4,7 +4,8 @@
  * Rule 5 lives in the adapter: the approval and the stamp increment are one transaction. What
  * lives here is the decision about whether it may happen at all, and what must be written down
  * afterwards. Wallet updates run after the transaction has committed, and a Wallet failure is
- * logged, never allowed to undo a stamp (CLAUDE.md section 4).
+ * retried, and recorded for a later catch-up if it still fails; it never undoes a stamp (CLAUDE.md
+ * section 4). See wallet-push.ts.
  */
 
 import { evaluateApproval, evaluateVoid, type RefusalCode } from "../stamp-rules";
@@ -17,14 +18,20 @@ import type {
   CardView,
   VisitRepository,
 } from "@/ports/repositories";
-import type { WalletProvider } from "@/ports/wallet";
+import type { WalletProvider, WalletSyncQueue } from "@/ports/wallet";
+import type { Sleep } from "../retry";
+import { pushToWallets } from "./wallet-push";
 
 export type DecideDeps = {
   cards: CardRepository;
   visits: VisitRepository;
   auditLog: AuditLogRepository;
   wallets: WalletProvider[];
+  /** Where a Wallet push that still fails after its retries is remembered. */
+  walletSync: WalletSyncQueue;
   clock: Clock;
+  /** Replaced in tests so the retry backoff never waits on a real timer. */
+  sleep?: Sleep;
 };
 
 export type DecisionOutcome =
@@ -39,32 +46,6 @@ async function loadVisitAndCard(
   if (!visit) return null;
   const view = await deps.cards.findByCardId(visit.cardId);
   return view ? { visit, view } : null;
-}
-
-/** Push the new stamp count to every switched-on Wallet. Never throws into the caller. */
-async function pushToWallets(
-  deps: DecideDeps,
-  view: CardView,
-  stamps: number,
-  changeMessage: string,
-): Promise<void> {
-  const subject = {
-    card: { ...view.card, stamps },
-    cardToken: view.cardToken,
-    campaign: view.campaign,
-    customerName: view.customer.fullName,
-    venueName: view.venue.name,
-    approvedDates: view.approvedDates,
-  };
-  for (const wallet of deps.wallets) {
-    if (!wallet.isEnabled()) continue;
-    try {
-      await wallet.updatePass(subject, changeMessage);
-    } catch (error) {
-      // The stamp is already saved; the database is the source of truth. Log and move on.
-      console.error(`[looply] ${wallet.kind} wallet update failed for card ${view.card.id}`, error);
-    }
-  }
 }
 
 export async function approveVisit(
@@ -113,7 +94,17 @@ export async function approveVisit(
     at: now,
   });
 
-  await pushToWallets(deps, view, outcome.stamps, outcome.changeMessage);
+  await pushToWallets(
+    deps,
+    view,
+    {
+      stamps: outcome.stamps,
+      status: outcome.cardStatus,
+      // The view was read before the approval, so today's stamp is not in it yet.
+      approvedDates: [...view.approvedDates, outcome.approvedDate],
+    },
+    outcome.changeMessage,
+  );
 
   return {
     ok: true,
@@ -235,5 +226,18 @@ export async function voidStamp(
     details: { cardCode: found.view.card.publicCode, reason: input.reason.trim(), stamps: outcome.stamps },
     at: now,
   });
+
+  // The pass must lose the voided stamp too, or it would show a stamp the card no longer has.
+  const voidedDate = found.visit.approvedDate;
+  await pushToWallets(
+    deps,
+    found.view,
+    {
+      stamps: outcome.stamps,
+      status: outcome.cardStatus,
+      approvedDates: found.view.approvedDates.filter((date) => date !== voidedDate),
+    },
+    `Stamp removed: ${outcome.stamps} of ${found.view.campaign.stampCount}`,
+  );
   return { ok: true, message: "Stamp voided." };
 }

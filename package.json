@@ -15,7 +15,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "seed": "tsx prisma/seed.ts",
-    "demo:reset": "tsx prisma/reset-demo.ts"
+    "demo:reset": "tsx prisma/reset-demo.ts",
+    "wallet:retry": "tsx prisma/retry-wallet-pushes.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

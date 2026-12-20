@@ -169,4 +169,17 @@ describeDb("database-level rules", () => {
       }),
     ).rejects.toThrow();
   });
+  it("remembers a failed Wallet push once per card and Wallet, counts repeats, and clears it", async () => {
+    const { PrismaWalletSyncQueue } = await import("@/adapters/db/prisma/repositories");
+    const queue = new PrismaWalletSyncQueue();
+    const at = new Date("2026-12-28T12:00:00Z");
+
+    await queue.recordFailure({ cardId, wallet: "google", error: "down", at });
+    await queue.recordFailure({ cardId, wallet: "google", error: "still down", at });
+    const mine = (await queue.listPending(500)).filter((f) => f.cardId === cardId);
+    expect(mine).toEqual([{ cardId, wallet: "google", attempts: 2 }]);
+
+    await queue.clear(cardId, "google");
+    expect((await queue.listPending(500)).filter((f) => f.cardId === cardId)).toEqual([]);
+  });
 });

@@ -3,6 +3,7 @@
  * means rewriting this file and nothing above it (CLAUDE.md section 4).
  */
 
+import type { WalletKind, WalletSyncFailure, WalletSyncQueue } from "@/ports/wallet";
 import type { CardStatus, LondonDate, Visit } from "@/domain/types";
 import { publicCardCode } from "@/domain/registration";
 import type {
@@ -346,5 +347,37 @@ export class PrismaAuditLogRepository implements AuditLogRepository {
         at: entry.at,
       },
     });
+  }
+}
+
+export class PrismaWalletSyncQueue implements WalletSyncQueue {
+  async recordFailure(input: { cardId: string; wallet: WalletKind; error: string; at: Date }): Promise<void> {
+    await prisma.walletSyncFailure.upsert({
+      where: { cardId_wallet: { cardId: input.cardId, wallet: input.wallet } },
+      create: {
+        cardId: input.cardId,
+        wallet: input.wallet,
+        lastError: input.error,
+        createdAt: input.at,
+        lastAttemptAt: input.at,
+      },
+      update: { attempts: { increment: 1 }, lastError: input.error, lastAttemptAt: input.at },
+    });
+  }
+
+  async clear(cardId: string, wallet: WalletKind): Promise<void> {
+    await prisma.walletSyncFailure.deleteMany({ where: { cardId, wallet } });
+  }
+
+  async listPending(limit: number): Promise<WalletSyncFailure[]> {
+    const rows = await prisma.walletSyncFailure.findMany({
+      orderBy: { lastAttemptAt: "asc" },
+      take: limit,
+    });
+    return rows.map((row) => ({
+      cardId: row.cardId,
+      wallet: row.wallet as WalletKind,
+      attempts: row.attempts,
+    }));
   }
 }

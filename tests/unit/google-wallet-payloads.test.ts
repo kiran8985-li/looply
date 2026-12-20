@@ -7,6 +7,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildLoyaltyClass,
   buildLoyaltyObject,
+  containsAll,
+  shortAccountName,
+  webCardUrl,
   classIdFor,
   objectIdFor,
   walletId,
@@ -15,6 +18,7 @@ import { VISIT_RECORD_DISCLAIMER } from "@/domain/types";
 import type { PassSubject } from "@/ports/wallet";
 
 const ISSUER = "3388000000012345678";
+const OPTIONS = { appBaseUrl: "https://looply.example.invalid" };
 
 const subject: PassSubject = {
   card: { id: "card-1", publicCode: "WEL-0001", status: "active", stamps: 2 },
@@ -90,7 +94,7 @@ describe("buildLoyaltyClass", () => {
 });
 
 describe("buildLoyaltyObject", () => {
-  const built = buildLoyaltyObject(ISSUER, subject);
+  const built = buildLoyaltyObject(ISSUER, subject, OPTIONS);
 
   it("references its class and the issuer", () => {
     expect(built.id).toBe(`${ISSUER}.card-card-1`);
@@ -127,11 +131,11 @@ describe("buildLoyaltyObject", () => {
   });
 
   it("says so plainly when there are no stamps yet", () => {
-    const fresh = buildLoyaltyObject(ISSUER, {
-      ...subject,
-      card: { ...subject.card, stamps: 0 },
-      approvedDates: [],
-    });
+    const fresh = buildLoyaltyObject(
+      ISSUER,
+      { ...subject, card: { ...subject.card, stamps: 0 }, approvedDates: [] },
+      OPTIONS,
+    );
     expect(fresh.textModulesData?.find((m) => m.id === "visits")?.body).toBe("No stamps yet.");
   });
 
@@ -140,7 +144,7 @@ describe("buildLoyaltyObject", () => {
     ["completed", "COMPLETED"],
     ["expired", "EXPIRED"],
   ] as const)("maps a %s card to state %s", (status, state) => {
-    expect(buildLoyaltyObject(ISSUER, { ...subject, card: { ...subject.card, status } }).state).toBe(
+    expect(buildLoyaltyObject(ISSUER, { ...subject, card: { ...subject.card, status } }, OPTIONS).state).toBe(
       state,
     );
   });
@@ -149,5 +153,80 @@ describe("buildLoyaltyObject", () => {
     expect(built.textModulesData?.find((m) => m.id === "disclaimer")?.body).toBe(
       VISIT_RECORD_DISCLAIMER,
     );
+  });
+});
+
+describe("linksModuleData", () => {
+  it("links back to the customer's web card in the documented LinksModuleData shape", () => {
+    const built = buildLoyaltyObject(ISSUER, subject, OPTIONS);
+    expect(built.linksModuleData).toEqual({
+      uris: [
+        {
+          id: "web-card",
+          uri: "https://looply.example.invalid/card/Zm9vYmFyYmF6cXV4",
+          description: "View your card online",
+        },
+      ],
+    });
+  });
+
+  it("does not double the slash when the base URL ends with one", () => {
+    expect(webCardUrl("https://looply.example.invalid/", "abc")).toBe(
+      "https://looply.example.invalid/card/abc",
+    );
+  });
+});
+
+describe("shortAccountName", () => {
+  it("leaves a name that fits untouched", () => {
+    expect(shortAccountName("Demo Alex")).toBe("Demo Alex");
+    expect(shortAccountName("Exactly Twenty Chars")).toBe("Exactly Twenty Chars");
+  });
+
+  it("keeps the first names and shortens the surname to an initial", () => {
+    expect(shortAccountName("Alexander Hamilton-Smythe")).toBe("Alexander H.");
+    expect(shortAccountName("Christopher Alexander Montgomery")).toBe("Christopher M.");
+  });
+
+  it("drops middle names before cutting into the first name", () => {
+    const short = shortAccountName("Maximilian Bartholomew Wolfeschlegel");
+    expect(short).toBe("Maximilian W.");
+    expect(short.length).toBeLessThanOrEqual(20);
+  });
+
+  it("never exceeds 20 characters, and only cuts a lone over-long word", () => {
+    expect(shortAccountName("Supercalifragilisticexpialidocious")).toBe("Supercalifragilisti\u2026");
+    expect(shortAccountName("Supercalifragilisticexpialidocious Smith")).toBe("Supercalifragilisti\u2026");
+    for (const name of ["A".repeat(60), "Jo " + "B".repeat(40), "  Demo   Alex  "]) {
+      expect(Array.from(shortAccountName(name)).length).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it("collapses stray whitespace", () => {
+    expect(shortAccountName("  Demo   Alex  ")).toBe("Demo Alex");
+  });
+
+  it("does not split an emoji or accented letter in half", () => {
+    const cut = shortAccountName("\u{1F600}".repeat(30));
+    expect(Array.from(cut)).toHaveLength(20);
+    expect(cut.endsWith("\u2026")).toBe(true);
+  });
+
+  it("is what the object carries as accountName", () => {
+    const built = buildLoyaltyObject(ISSUER, { ...subject, customerName: "Alexander Hamilton-Smythe" }, OPTIONS);
+    expect(built.accountName).toBe("Alexander H.");
+  });
+});
+
+describe("containsAll", () => {
+  it("ignores fields Google adds, and notices a changed value", () => {
+    expect(containsAll({ a: 1, b: { c: 2, extra: true }, kind: "x" }, { a: 1, b: { c: 2 } })).toBe(true);
+    expect(containsAll({ a: 1, b: { c: 3 } }, { a: 1, b: { c: 2 } })).toBe(false);
+  });
+
+  it("compares arrays by length and position", () => {
+    expect(containsAll({ l: [{ id: "a", x: 1 }] }, { l: [{ id: "a" }] })).toBe(true);
+    expect(containsAll({ l: [{ id: "a" }, { id: "b" }] }, { l: [{ id: "a" }] })).toBe(false);
+    expect(containsAll({}, { l: [] })).toBe(false);
   });
 });

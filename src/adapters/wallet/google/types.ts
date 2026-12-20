@@ -12,6 +12,9 @@ export type WalletImage = {
 
 export type TextModule = { id: string; header: string; body: string };
 
+/** `LinksModuleData`: a list of `Uri`, each with a `uri`, a `description` and an `id`. */
+export type LinksModule = { uris: Array<{ id: string; uri: string; description: string }> };
+
 export type LoyaltyClassPayload = {
   id: string;
   issuerName: string;
@@ -41,6 +44,7 @@ export type LoyaltyObjectPayload = {
     alternateText: string;
   };
   textModulesData?: TextModule[];
+  linksModuleData?: LinksModule;
   validTimeInterval?: {
     start: { date: string };
     end: { date: string };

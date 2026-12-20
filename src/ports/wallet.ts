@@ -42,3 +42,24 @@ export class DisabledWalletProvider implements WalletProvider {
     // Nothing to update: this Wallet is switched off.
   }
 }
+
+/** A push that failed even after its retries, waiting for a later run to catch the pass up. */
+export type WalletSyncFailure = {
+  cardId: string;
+  wallet: WalletKind;
+  attempts: number;
+};
+
+/**
+ * Durable record of Wallet pushes that did not get through. It stores no pass content: a later
+ * run reads the card's current state from the database, so the pass catches up to the truth
+ * rather than replaying an old stamp.
+ */
+export interface WalletSyncQueue {
+  /** Remember a failed push. A repeat failure for the same card and Wallet bumps `attempts`. */
+  recordFailure(input: { cardId: string; wallet: WalletKind; error: string; at: Date }): Promise<void>;
+  /** The card's pass is now up to date in this Wallet. */
+  clear(cardId: string, wallet: WalletKind): Promise<void>;
+  /** Oldest failures first. */
+  listPending(limit: number): Promise<WalletSyncFailure[]>;
+}

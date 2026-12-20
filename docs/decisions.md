@@ -17,3 +17,12 @@
 | 2026-12-20 | A second seeded venue, `demo`, whose campaign runs now | The Festive campaign starts 26 December, so `/join/welling` honestly shows "not open yet". `/join/demo` lets the whole journey be tested before then |
 | 2026-12-20 | Registration rate limit: 30 attempts per 10 minutes per venue and address, held in memory | Customers on the venue's wifi share one address, so a tight limit would block real sign-ups. Staff approval is the real protection. Swap for a shared store if the pilot shows it is needed |
 | 2026-12-20 | ESLint 10 with `eslint-config-next`'s own flat config, no `FlatCompat` | `next lint` is gone in Next 16 and the compat layer crashes on ESLint 10 |
+| 2026-12-20 | Staff sign-in: Supabase Auth when its keys are present, a development sign-in when they are not, and **no sign-in at all** in production without them | The dashboard must be buildable and reviewable on free tools. Falling back to a passwordless sign-in in production would be a hole, so the container refuses to build it there |
+| 2026-12-20 | Dashboard sessions in a `staff_sessions` table, cookie value stored as a SHA-256 hash | Backs the development sign-in. A leaked database backup hands over no working session |
+| 2026-12-20 | A Supabase user with no `staff` row is refused and signed back out | Being able to sign in to Supabase is not the same as being staff at a venue |
+| 2026-12-20 | Voiding a stamp clears the visit's `approved_date` | Frees that London day again, so a correct stamp can replace the mistaken one the same day |
+| 2026-12-20 | Today screen polls every 5 seconds rather than using a live connection | Pending check-ins appear without a refresh, with no extra service to pay for or run. Revisit if the counter feels slow |
+| 2026-12-20 | Approve and reject are one server action, with the result shown above the list | The decided row leaves the list immediately, so a message inside it is unmounted before staff can read it |
+| 2026-12-20 | Registration rate limit is configurable (`JOIN_RATE_LIMIT_PER_10_MIN`, default 60) | Customers on the venue's wifi share one address; a fixed low limit would block a busy night |
+| 2026-12-20 | `pnpm demo:reset` clears the `demo` venue only | Testing fills the dashboard with demo rows. Welling's data is never in its scope |
+

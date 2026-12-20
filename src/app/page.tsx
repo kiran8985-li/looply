@@ -16,7 +16,18 @@ export default function Home() {
           </Link>{" "}
           — registration tag
         </li>
-        <li className="text-merkur-deep/60">/checkin/welling — check-in tag (Day 2)</li>
+        <li>
+          <Link className="font-semibold text-merkur-deep underline" href="/checkin/welling">
+            /checkin/welling
+          </Link>{" "}
+          — check-in tag
+        </li>
+        <li>
+          <Link className="font-semibold text-merkur-deep underline" href="/dashboard">
+            /dashboard
+          </Link>{" "}
+          — staff dashboard (tablet)
+        </li>
       </ul>
     </main>
   );

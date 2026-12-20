@@ -27,5 +27,18 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm test:e2e                # needs a seeded database
 ```
 
-Status: Day 1 built — schema and migrations, stamp rules with tests, registration and the web
-card. Day 2 next: staff login, Today screen, approve/reject.
+## Screens
+
+| Path | Who | What |
+| --- | --- | --- |
+| `/join/[venue]` | Customer | Registration, from NFC tag 1 or its QR code |
+| `/checkin/[venue]` | Customer | Check-in, from NFC tag 2 or its QR code |
+| `/card/[token]` | Customer | The web card: stamps, visits, disclaimer |
+| `/sign-in` | Staff | Staff sign-in |
+| `/dashboard` | Staff | Today: pending check-ins, approve/reject, scan card, totals |
+| `/dashboard/customers` | Staff | Search by name, mobile or card code |
+| `/dashboard/activity` | Staff, manager | Every decision; managers can void a stamp |
+
+`pnpm demo:reset` clears the testing venue when it fills up with demo rows.
+
+Status: Days 1 and 2 built. Day 3 next: Google Wallet class, object, save link and updates.

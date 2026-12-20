@@ -62,13 +62,25 @@ async function main() {
 
   await prisma.staff.upsert({
     where: { authUserId: "demo-manager" },
-    update: { name: "Demo Morgan", role: "manager", venueId: venue.id },
-    create: { authUserId: "demo-manager", name: "Demo Morgan", role: "manager", venueId: venue.id },
+    update: { name: "Demo Morgan", email: "demo.morgan@example.invalid", role: "manager", venueId: venue.id },
+    create: {
+      authUserId: "demo-manager",
+      name: "Demo Morgan",
+      email: "demo.morgan@example.invalid",
+      role: "manager",
+      venueId: venue.id,
+    },
   });
   await prisma.staff.upsert({
     where: { authUserId: "demo-staff" },
-    update: { name: "Demo Sam", role: "staff", venueId: venue.id },
-    create: { authUserId: "demo-staff", name: "Demo Sam", role: "staff", venueId: venue.id },
+    update: { name: "Demo Sam", email: "demo.sam@example.invalid", role: "staff", venueId: venue.id },
+    create: {
+      authUserId: "demo-staff",
+      name: "Demo Sam",
+      email: "demo.sam@example.invalid",
+      role: "staff",
+      venueId: venue.id,
+    },
   });
 
   // A second venue whose campaign is running right now, so the whole journey can be walked
@@ -106,9 +118,26 @@ async function main() {
     });
   }
   await prisma.staff.upsert({
+    where: { authUserId: "demo-manager-demo-venue" },
+    update: { name: "Demo Pat", email: "demo.pat@example.invalid", role: "manager", venueId: demoVenue.id },
+    create: {
+      authUserId: "demo-manager-demo-venue",
+      name: "Demo Pat",
+      email: "demo.pat@example.invalid",
+      role: "manager",
+      venueId: demoVenue.id,
+    },
+  });
+  await prisma.staff.upsert({
     where: { authUserId: "demo-staff-demo-venue" },
-    update: { name: "Demo Robin", role: "staff", venueId: demoVenue.id },
-    create: { authUserId: "demo-staff-demo-venue", name: "Demo Robin", role: "staff", venueId: demoVenue.id },
+    update: { name: "Demo Robin", email: "demo.robin@example.invalid", role: "staff", venueId: demoVenue.id },
+    create: {
+      authUserId: "demo-staff-demo-venue",
+      name: "Demo Robin",
+      email: "demo.robin@example.invalid",
+      role: "staff",
+      venueId: demoVenue.id,
+    },
   });
 
   const demoCustomers = [

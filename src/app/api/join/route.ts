@@ -6,6 +6,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getContainer } from "@/config/container";
+import { env } from "@/config/env";
 import { registerCustomer } from "@/domain/services/register-customer";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest) {
   // wifi share one address, and the real protection against a copied tag is staff approval,
   // not this. It only blunts a script hammering the endpoint.
   const who = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  const limited = rateLimit(`join:${venue}:${who}`, 30, 10 * 60 * 1000);
+  const limited = rateLimit(`join:${venue}:${who}`, env().JOIN_RATE_LIMIT_PER_10_MIN, 10 * 60 * 1000);
   if (!limited.allowed) {
     return back(request, venue, "Too many attempts. Please ask a member of staff.");
   }

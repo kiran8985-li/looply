@@ -1,0 +1,51 @@
+/** Reading a staff member and their venue, shared by both auth adapters. */
+
+import { prisma } from "@/adapters/db/prisma/client";
+import type { StaffMember } from "@/ports/auth";
+
+type Row = {
+  id: string;
+  authUserId: string;
+  name: string;
+  email: string | null;
+  role: StaffMember["role"];
+  venueId: string;
+  venue: { slug: string; name: string };
+};
+
+function toStaff(row: Row): StaffMember {
+  return {
+    id: row.id,
+    authUserId: row.authUserId,
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    venueId: row.venueId,
+    venueSlug: row.venue.slug,
+    venueName: row.venue.name,
+  };
+}
+
+export async function staffById(id: string): Promise<StaffMember | null> {
+  const row = await prisma.staff.findUnique({ where: { id }, include: { venue: true } });
+  return row ? toStaff(row) : null;
+}
+
+export async function staffByAuthUserId(authUserId: string): Promise<StaffMember | null> {
+  const row = await prisma.staff.findUnique({ where: { authUserId }, include: { venue: true } });
+  return row ? toStaff(row) : null;
+}
+
+export async function staffForVenue(venueSlug: string): Promise<StaffMember[]> {
+  const rows = await prisma.staff.findMany({
+    where: { venue: { slug: venueSlug } },
+    include: { venue: true },
+    orderBy: { name: "asc" },
+  });
+  return rows.map(toStaff);
+}
+
+export async function allStaff(): Promise<StaffMember[]> {
+  const rows = await prisma.staff.findMany({ include: { venue: true }, orderBy: { name: "asc" } });
+  return rows.map(toStaff);
+}

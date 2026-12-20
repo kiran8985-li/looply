@@ -1,0 +1,238 @@
+/**
+ * Approving, rejecting and voting on a check-in — the rules of the Today screen.
+ *
+ * Rule 5 lives in the adapter: the approval and the stamp increment are one transaction. What
+ * lives here is the decision about whether it may happen at all, and what must be written down
+ * afterwards. Wallet updates run after the transaction has committed, and a Wallet failure is
+ * logged, never allowed to undo a stamp (CLAUDE.md section 4).
+ */
+
+import { evaluateApproval, evaluateVoid, type RefusalCode } from "../stamp-rules";
+import type { VisitSource } from "../types";
+import type { Clock } from "@/ports/clock";
+import type { StaffMember } from "@/ports/auth";
+import type {
+  AuditLogRepository,
+  CardRepository,
+  CardView,
+  VisitRepository,
+} from "@/ports/repositories";
+import type { WalletProvider } from "@/ports/wallet";
+
+export type DecideDeps = {
+  cards: CardRepository;
+  visits: VisitRepository;
+  auditLog: AuditLogRepository;
+  wallets: WalletProvider[];
+  clock: Clock;
+};
+
+export type DecisionOutcome =
+  | { ok: true; stamps: number; stampCount: number; completesCard: boolean; customerName: string }
+  | { ok: false; code: RefusalCode | "visit_not_found" | "wrong_venue"; message: string };
+
+async function loadVisitAndCard(
+  deps: DecideDeps,
+  visitId: string,
+): Promise<{ visit: NonNullable<Awaited<ReturnType<VisitRepository["byId"]>>>; view: CardView } | null> {
+  const visit = await deps.visits.byId(visitId);
+  if (!visit) return null;
+  const view = await deps.cards.findByCardId(visit.cardId);
+  return view ? { visit, view } : null;
+}
+
+/** Push the new stamp count to every switched-on Wallet. Never throws into the caller. */
+async function pushToWallets(
+  deps: DecideDeps,
+  view: CardView,
+  stamps: number,
+  changeMessage: string,
+): Promise<void> {
+  const subject = {
+    card: { ...view.card, stamps },
+    campaign: view.campaign,
+    customerName: view.customer.fullName,
+    venueName: view.venue.name,
+    approvedDates: view.approvedDates,
+  };
+  for (const wallet of deps.wallets) {
+    if (!wallet.isEnabled()) continue;
+    try {
+      await wallet.updatePass(subject, changeMessage);
+    } catch (error) {
+      // The stamp is already saved; the database is the source of truth. Log and move on.
+      console.error(`[looply] ${wallet.kind} wallet update failed for card ${view.card.id}`, error);
+    }
+  }
+}
+
+export async function approveVisit(
+  deps: DecideDeps,
+  input: { visitId: string; staff: StaffMember; idChecked: boolean },
+): Promise<DecisionOutcome> {
+  const found = await loadVisitAndCard(deps, input.visitId);
+  if (!found) return { ok: false, code: "visit_not_found", message: "That check-in no longer exists." };
+
+  const { visit, view } = found;
+  if (view.venue.id !== input.staff.venueId) {
+    return { ok: false, code: "wrong_venue", message: "That card belongs to another venue." };
+  }
+
+  const now = deps.clock.now();
+  const outcome = evaluateApproval({
+    card: view.card,
+    campaign: view.campaign,
+    visit,
+    approvedDates: view.approvedDates,
+    now,
+  });
+  if (!outcome.allowed) return { ok: false, code: outcome.code, message: outcome.message };
+
+  await deps.visits.approve({
+    visitId: visit.id,
+    staffId: input.staff.id,
+    idChecked: input.idChecked,
+    decidedAt: now,
+    approvedDate: outcome.approvedDate,
+    stamps: outcome.stamps,
+    cardStatus: outcome.cardStatus,
+  });
+
+  await deps.auditLog.record({
+    staffId: input.staff.id,
+    action: "visit.approve",
+    targetType: "visit",
+    targetId: visit.id,
+    details: {
+      cardCode: view.card.publicCode,
+      stamps: outcome.stamps,
+      idChecked: input.idChecked,
+      completed: outcome.completesCard,
+    },
+    at: now,
+  });
+
+  await pushToWallets(deps, view, outcome.stamps, outcome.changeMessage);
+
+  return {
+    ok: true,
+    stamps: outcome.stamps,
+    stampCount: view.campaign.stampCount,
+    completesCard: outcome.completesCard,
+    customerName: view.customer.fullName,
+  };
+}
+
+export async function rejectVisit(
+  deps: DecideDeps,
+  input: { visitId: string; staff: StaffMember; reason: string | null },
+): Promise<{ ok: boolean; message: string }> {
+  const found = await loadVisitAndCard(deps, input.visitId);
+  if (!found) return { ok: false, message: "That check-in no longer exists." };
+  if (found.view.venue.id !== input.staff.venueId) {
+    return { ok: false, message: "That card belongs to another venue." };
+  }
+  if (found.visit.status !== "pending") {
+    return { ok: false, message: "This check-in has already been decided." };
+  }
+
+  const now = deps.clock.now();
+  await deps.visits.reject({
+    visitId: found.visit.id,
+    staffId: input.staff.id,
+    decidedAt: now,
+    reason: input.reason,
+  });
+  await deps.auditLog.record({
+    staffId: input.staff.id,
+    action: "visit.reject",
+    targetType: "visit",
+    targetId: found.visit.id,
+    details: { cardCode: found.view.card.publicCode, reason: input.reason },
+    at: now,
+  });
+  return { ok: true, message: "Check-in rejected." };
+}
+
+/**
+ * The busy-counter route: staff scan the QR code on the customer's pass, and the visit is
+ * created and approved in one step. The same rules apply — this skips the customer's tap, not
+ * the staff decision, because a staff member is the one scanning.
+ */
+export async function scanAndApprove(
+  deps: DecideDeps,
+  input: { code: string; staff: StaffMember; idChecked: boolean; source?: VisitSource },
+): Promise<DecisionOutcome> {
+  const trimmed = input.code.trim();
+  const view =
+    (await deps.cards.findByToken(trimmed)) ??
+    (await deps.cards.findByPublicCode(trimmed.toUpperCase()));
+  if (!view) {
+    return { ok: false, code: "visit_not_found", message: "No card matches that code." };
+  }
+  if (view.venue.id !== input.staff.venueId) {
+    return { ok: false, code: "wrong_venue", message: "That card belongs to another venue." };
+  }
+
+  const now = deps.clock.now();
+  // Check the rules before creating anything, so a refused scan leaves no stray pending visit.
+  const dryRun = evaluateApproval({
+    card: view.card,
+    campaign: view.campaign,
+    visit: { status: "pending" },
+    approvedDates: view.approvedDates,
+    now,
+  });
+  if (!dryRun.allowed) return { ok: false, code: dryRun.code, message: dryRun.message };
+
+  const pendingToday = view.visits.find((v) => v.status === "pending");
+  const visit =
+    pendingToday ??
+    (await deps.visits.createPending({
+      cardId: view.card.id,
+      source: input.source ?? "staff_scan",
+      requestedAt: now,
+    }));
+
+  return approveVisit(deps, { visitId: visit.id, staff: input.staff, idChecked: input.idChecked });
+}
+
+export async function voidStamp(
+  deps: DecideDeps,
+  input: { visitId: string; staff: StaffMember; reason: string },
+): Promise<{ ok: boolean; message: string }> {
+  const found = await loadVisitAndCard(deps, input.visitId);
+  if (!found) return { ok: false, message: "That visit no longer exists." };
+  if (found.view.venue.id !== input.staff.venueId) {
+    return { ok: false, message: "That card belongs to another venue." };
+  }
+
+  const now = deps.clock.now();
+  const outcome = evaluateVoid({
+    role: input.staff.role,
+    reason: input.reason,
+    visit: found.visit,
+    card: found.view.card,
+    campaign: found.view.campaign,
+    now,
+  });
+  if (!outcome.allowed) return { ok: false, message: outcome.message };
+
+  await deps.visits.voidStamp({
+    visitId: found.visit.id,
+    staffId: input.staff.id,
+    decidedAt: now,
+    reason: input.reason.trim(),
+    stamps: outcome.stamps,
+    cardStatus: outcome.cardStatus,
+  });
+  await deps.auditLog.record({
+    staffId: input.staff.id,
+    action: "visit.void",
+    targetType: "visit",
+    targetId: found.visit.id,
+    details: { cardCode: found.view.card.publicCode, reason: input.reason.trim(), stamps: outcome.stamps },
+    at: now,
+  });
+  return { ok: true, message: "Stamp voided." };
+}

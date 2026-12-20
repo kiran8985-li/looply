@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 type Props = {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ welcomeBack?: string }>;
+  searchParams: Promise<{ welcomeBack?: string; notice?: string }>;
 };
 
 const STATUS_TEXT = {
@@ -26,7 +26,7 @@ const STATUS_TEXT = {
  */
 export default async function CardPage({ params, searchParams }: Props) {
   const { token } = await params;
-  const { welcomeBack } = await searchParams;
+  const { welcomeBack, notice } = await searchParams;
 
   const { cards, clock } = getContainer();
   const view = await cards.findByToken(token);
@@ -41,6 +41,12 @@ export default async function CardPage({ params, searchParams }: Props) {
 
   return (
     <main className="mx-auto max-w-md px-5 pt-8 pb-20">
+      {notice ? (
+        <p role="status" className="mb-4 rounded-xl bg-white p-4 text-sm font-medium shadow-sm">
+          {notice}
+        </p>
+      ) : null}
+
       {welcomeBack ? (
         <p className="mb-4 rounded-xl bg-merkur-sun/20 p-3 text-sm font-medium">
           You already have a card for this campaign — here it is.

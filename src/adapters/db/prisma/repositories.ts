@@ -3,7 +3,7 @@
  * means rewriting this file and nothing above it (CLAUDE.md section 4).
  */
 
-import type { Visit } from "@/domain/types";
+import type { CardStatus, LondonDate, Visit } from "@/domain/types";
 import { publicCardCode } from "@/domain/registration";
 import type {
   ApprovalWrite,
@@ -16,6 +16,10 @@ import type {
   RegistrationResult,
   RegistrationStore,
   VisitRepository,
+  ActivityEntry,
+  CustomerSummary,
+  DashboardRepository,
+  TodayTotals,
 } from "@/ports/repositories";
 import { prisma } from "./client";
 import { toCampaign, toCard, toVenue, toVisit } from "./mappers";
@@ -74,6 +78,11 @@ export class PrismaCampaignRepository implements CampaignRepository {
 export class PrismaCardRepository implements CardRepository {
   async findByToken(token: string): Promise<CardView | null> {
     const row = await prisma.card.findUnique({ where: { token }, include: cardInclude });
+    return row ? toCardView(row as unknown as CardRow) : null;
+  }
+
+  async findByCardId(cardId: string): Promise<CardView | null> {
+    const row = await prisma.card.findUnique({ where: { id: cardId }, include: cardInclude });
     return row ? toCardView(row as unknown as CardRow) : null;
   }
 
@@ -208,6 +217,118 @@ export class PrismaVisitRepository implements VisitRepository {
       data: { status: "rejected", staffId: input.staffId, decidedAt: input.decidedAt, reason: input.reason },
     });
     if (updated.count !== 1) throw new Error("This check-in has already been decided.");
+  }
+
+  /** Rule 6: the void and the stamp coming off commit together. */
+  async voidStamp(input: {
+    visitId: string;
+    staffId: string;
+    decidedAt: Date;
+    reason: string;
+    stamps: number;
+    cardStatus: CardStatus;
+  }): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.visit.updateMany({
+        where: { id: input.visitId, status: "approved" },
+        data: {
+          status: "voided",
+          staffId: input.staffId,
+          decidedAt: input.decidedAt,
+          reason: input.reason,
+          // Frees the London day again, so a correct stamp can be given in its place.
+          approvedDate: null,
+        },
+      });
+      if (updated.count !== 1) throw new Error("Only an approved visit can be voided.");
+      const visit = await tx.visit.findUniqueOrThrow({ where: { id: input.visitId } });
+      await tx.card.update({
+        where: { id: visit.cardId },
+        data: { stamps: input.stamps, status: input.cardStatus },
+      });
+    });
+  }
+}
+
+export class PrismaDashboardRepository implements DashboardRepository {
+  async todayTotals(venueSlug: string, londonDate: LondonDate): Promise<TodayTotals> {
+    const atVenue = { campaign: { venue: { slug: venueSlug } } };
+    const day = new Date(`${londonDate}T00:00:00Z`);
+
+    const [registeredCustomers, visitsToday, pendingVerifications, completedCards] =
+      await Promise.all([
+        prisma.card.count({ where: atVenue }),
+        prisma.visit.count({ where: { status: "approved", approvedDate: day, card: atVenue } }),
+        prisma.visit.count({ where: { status: "pending", card: atVenue } }),
+        prisma.card.count({ where: { ...atVenue, status: "completed" } }),
+      ]);
+
+    return { registeredCustomers, visitsToday, pendingVerifications, completedCards };
+  }
+
+  async activity(venueSlug: string, limit: number): Promise<ActivityEntry[]> {
+    const rows = await prisma.visit.findMany({
+      where: { card: { campaign: { venue: { slug: venueSlug } } } },
+      orderBy: [{ decidedAt: "desc" }, { requestedAt: "desc" }],
+      take: limit,
+      include: { staff: true, card: { include: { customer: true } } },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      at: row.decidedAt ?? row.requestedAt,
+      kind:
+        row.status === "approved"
+          ? ("approved" as const)
+          : row.status === "rejected"
+            ? ("rejected" as const)
+            : row.status === "voided"
+              ? ("voided" as const)
+              : ("registration" as const),
+      cardCode: row.card.publicCode,
+      customerName: row.card.customer.fullName,
+      staffName: row.staff?.name ?? null,
+      idChecked: row.idChecked,
+      reason: row.reason,
+    }));
+  }
+
+  async searchCustomers(venueSlug: string, query: string, limit: number): Promise<CustomerSummary[]> {
+    const trimmed = query.trim();
+    const rows = await prisma.card.findMany({
+      where: {
+        campaign: { venue: { slug: venueSlug } },
+        ...(trimmed
+          ? {
+              OR: [
+                { publicCode: { contains: trimmed, mode: "insensitive" as const } },
+                { customer: { fullName: { contains: trimmed, mode: "insensitive" as const } } },
+                { customer: { mobile: { contains: trimmed.replace(/\s/g, "") } } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: { updatedAt: "desc" },
+      take: limit,
+      include: {
+        customer: true,
+        campaign: true,
+        visits: { orderBy: { requestedAt: "desc" } },
+      },
+    });
+
+    return rows.map((row) => ({
+      cardId: row.id,
+      cardCode: row.publicCode,
+      token: row.token,
+      customerName: row.customer.fullName,
+      mobile: row.customer.mobile,
+      stamps: row.stamps,
+      stampCount: row.campaign.stampCount,
+      status: row.status,
+      pending: row.visits.filter((v) => v.status === "pending").length,
+      lastVisitAt: row.visits.find((v) => v.status === "approved")?.decidedAt ?? null,
+    }));
   }
 }
 

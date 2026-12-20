@@ -12,6 +12,12 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1).optional(),
   DIRECT_URL: z.string().min(1).optional(),
   APP_BASE_URL: z.string().url().default("http://localhost:3000"),
+  /**
+   * Registrations allowed per venue per 10 minutes from one address. Customers on the venue's
+   * wifi share an address, so this is a blunt instrument against a script, not the real
+   * protection — staff approval is. Raise it if a busy night trips it.
+   */
+  JOIN_RATE_LIMIT_PER_10_MIN: z.coerce.number().int().positive().max(100000).default(60),
 
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),

@@ -6,6 +6,7 @@
 import {
   PrismaAuditLogRepository,
   PrismaCampaignRepository,
+  PrismaDashboardRepository,
   PrismaCardRepository,
   PrismaRegistrationStore,
   PrismaVisitRepository,
@@ -13,8 +14,14 @@ import {
 import { systemClock, type Clock } from "@/ports/clock";
 import { DisabledWalletProvider, type WalletProvider } from "@/ports/wallet";
 import { newCardToken } from "@/lib/tokens";
+import { DevStaffAuth } from "@/adapters/auth/dev/dev-staff-auth";
+import { SupabaseStaffAuth } from "@/adapters/auth/supabase/supabase-staff-auth";
+import { UnavailableStaffAuth } from "@/adapters/auth/unavailable-staff-auth";
+import { isSupabaseAuthConfigured } from "./features";
+import type { StaffAuth } from "@/ports/auth";
 import type {
   AuditLogRepository,
+  DashboardRepository,
   CampaignRepository,
   CardRepository,
   RegistrationStore,
@@ -27,10 +34,23 @@ export type Container = {
   visits: VisitRepository;
   registrations: RegistrationStore;
   auditLog: AuditLogRepository;
+  dashboard: DashboardRepository;
+  auth: StaffAuth;
   wallets: WalletProvider[];
   clock: Clock;
   newToken: () => string;
 };
+
+/**
+ * Supabase Auth as soon as its keys exist. Without them, the development sign-in — but only
+ * outside production, so a live deployment with missing keys shuts the dashboard rather than
+ * opening it to anyone.
+ */
+function chooseStaffAuth(): StaffAuth {
+  if (isSupabaseAuthConfigured()) return new SupabaseStaffAuth();
+  if (process.env.NODE_ENV === "production") return new UnavailableStaffAuth();
+  return new DevStaffAuth();
+}
 
 let container: Container | null = null;
 
@@ -42,6 +62,8 @@ export function getContainer(): Container {
     visits: new PrismaVisitRepository(),
     registrations: new PrismaRegistrationStore(),
     auditLog: new PrismaAuditLogRepository(),
+    dashboard: new PrismaDashboardRepository(),
+    auth: chooseStaffAuth(),
     // Day 3 and Day 4 replace these with the real providers. Until a Wallet's variables are
     // present it stays switched off and the web card carries the stamps on its own.
     wallets: [new DisabledWalletProvider("apple"), new DisabledWalletProvider("google")],

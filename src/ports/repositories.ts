@@ -32,6 +32,7 @@ export interface CampaignRepository {
 
 export interface CardRepository {
   findByToken(token: string): Promise<CardView | null>;
+  findByCardId(cardId: string): Promise<CardView | null>;
   findByPublicCode(publicCode: string): Promise<CardView | null>;
   countForCampaign(campaignId: string): Promise<number>;
   /** The card a customer already holds for a campaign, if any. */
@@ -86,6 +87,54 @@ export interface VisitRepository {
   /** Rule 5: the approval and the stamp increment commit together. */
   approve(write: ApprovalWrite): Promise<void>;
   reject(input: { visitId: string; staffId: string; decidedAt: Date; reason: string | null }): Promise<void>;
+  /** Rule 6: manager-only, with a reason. The stamp comes off in the same transaction. */
+  voidStamp(input: {
+    visitId: string;
+    staffId: string;
+    decidedAt: Date;
+    reason: string;
+    stamps: number;
+    cardStatus: CardStatus;
+  }): Promise<void>;
+}
+
+export type TodayTotals = {
+  registeredCustomers: number;
+  visitsToday: number;
+  pendingVerifications: number;
+  completedCards: number;
+};
+
+export type ActivityEntry = {
+  id: string;
+  at: Date;
+  kind: "registration" | "approved" | "rejected" | "voided";
+  cardCode: string;
+  customerName: string;
+  staffName: string | null;
+  idChecked: boolean;
+  reason: string | null;
+};
+
+export type CustomerSummary = {
+  cardId: string;
+  cardCode: string;
+  token: string;
+  customerName: string;
+  mobile: string;
+  stamps: number;
+  stampCount: number;
+  status: CardStatus;
+  pending: number;
+  lastVisitAt: Date | null;
+};
+
+/** Reads for the staff dashboard. Separate from the write repositories on purpose. */
+export interface DashboardRepository {
+  todayTotals(venueSlug: string, londonDate: LondonDate): Promise<TodayTotals>;
+  activity(venueSlug: string, limit: number): Promise<ActivityEntry[]>;
+  /** Search by name, mobile or card code. An empty query lists the most recent. */
+  searchCustomers(venueSlug: string, query: string, limit: number): Promise<CustomerSummary[]>;
 }
 
 export type AuditEntry = {

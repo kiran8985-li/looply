@@ -130,18 +130,36 @@ model Visit {
 }
 
 model Staff {
-  id         String     @id @default(uuid()) @db.Uuid
-  authUserId String     @unique @map("auth_user_id")
+  id         String         @id @default(uuid()) @db.Uuid
+  authUserId String         @unique @map("auth_user_id")
   name       String
-  role       StaffRole  @default(staff)
-  venueId    String     @map("venue_id") @db.Uuid
-  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  venue      Venue      @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  email      String?        @unique
+  role       StaffRole      @default(staff)
+  venueId    String         @map("venue_id") @db.Uuid
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  venue      Venue          @relation(fields: [venueId], references: [id], onDelete: Restrict)
   visits     Visit[]
   auditLog   AuditLog[]
+  sessions   StaffSession[]
 
   @@index([venueId])
   @@map("staff")
+}
+
+/// Dashboard sessions. Supabase Auth issues its own session when it is configured; this table
+/// backs the development sign-in used while it is not (see src/adapters/auth/dev).
+model StaffSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  staffId   String   @map("staff_id") @db.Uuid
+  /// SHA-256 of the cookie value. The value itself is never stored or logged.
+  tokenHash String   @unique @map("token_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  staff     Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@index([expiresAt])
+  @@map("staff_sessions")
 }
 
 model AppleDevice {

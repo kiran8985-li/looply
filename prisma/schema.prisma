@@ -1,0 +1,172 @@
+// Looply — MERKUR digital loyalty card.
+// The database is the single source of truth. Wallet passes are copies generated from it.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// Prisma 7 keeps connection URLs out of the schema: see prisma.config.ts for Migrate and
+// src/adapters/db/prisma/client.ts for the runtime driver adapter.
+datasource db {
+  provider = "postgresql"
+}
+
+enum CardStatus {
+  active
+  completed
+  expired
+
+  @@map("card_status")
+}
+
+enum VisitStatus {
+  pending
+  approved
+  rejected
+  voided
+
+  @@map("visit_status")
+}
+
+enum VisitSource {
+  nfc
+  qr
+  staff_scan
+  registration
+
+  @@map("visit_source")
+}
+
+enum StaffRole {
+  staff
+  manager
+
+  @@map("staff_role")
+}
+
+model Venue {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String     @unique
+  latitude  Decimal?   @db.Decimal(9, 6)
+  longitude Decimal?   @db.Decimal(9, 6)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  campaigns Campaign[]
+  staff     Staff[]
+
+  @@map("venues")
+}
+
+model Campaign {
+  id         String   @id @default(uuid()) @db.Uuid
+  venueId    String   @map("venue_id") @db.Uuid
+  name       String
+  startsAt   DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt     DateTime @map("ends_at") @db.Timestamptz(3)
+  stampCount Int      @default(6) @map("stamp_count")
+  /// Display text only. The app issues nothing.
+  stampLabels Json    @map("stamp_labels")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  venue      Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  cards      Card[]
+
+  @@index([venueId])
+  @@map("campaigns")
+}
+
+model Customer {
+  id        String   @id @default(uuid()) @db.Uuid
+  fullName  String   @map("full_name")
+  mobile    String
+  consentAt DateTime @map("consent_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  cards     Card[]
+
+  @@index([mobile])
+  @@map("customers")
+}
+
+model Card {
+  id         String        @id @default(uuid()) @db.Uuid
+  customerId String        @map("customer_id") @db.Uuid
+  campaignId String        @map("campaign_id") @db.Uuid
+  publicCode String        @unique @map("public_code")
+  /// Random 128-bit value, base64url. Never a sequential id.
+  token      String        @unique
+  status     CardStatus    @default(active)
+  stamps     Int           @default(0)
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  visits     Visit[]
+  devices    AppleDevice[]
+
+  @@unique([customerId, campaignId])
+  @@index([campaignId])
+  @@map("cards")
+}
+
+model Visit {
+  id          String      @id @default(uuid()) @db.Uuid
+  cardId      String      @map("card_id") @db.Uuid
+  source      VisitSource
+  status      VisitStatus @default(pending)
+  requestedAt DateTime    @default(now()) @map("requested_at") @db.Timestamptz(3)
+  decidedAt   DateTime?   @map("decided_at") @db.Timestamptz(3)
+  /// The Europe/London calendar date of the approval. Set in the same transaction as the
+  /// approval; the partial unique index below is what stops two stamps on one London day.
+  approvedDate DateTime?  @map("approved_date") @db.Date
+  staffId     String?     @map("staff_id") @db.Uuid
+  idChecked   Boolean     @default(false) @map("id_checked")
+  reason      String?
+  card        Card        @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  staff       Staff?      @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@index([cardId, requestedAt])
+  @@index([status, requestedAt])
+  @@map("visits")
+}
+
+model Staff {
+  id         String     @id @default(uuid()) @db.Uuid
+  authUserId String     @unique @map("auth_user_id")
+  name       String
+  role       StaffRole  @default(staff)
+  venueId    String     @map("venue_id") @db.Uuid
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  venue      Venue      @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  visits     Visit[]
+  auditLog   AuditLog[]
+
+  @@index([venueId])
+  @@map("staff")
+}
+
+model AppleDevice {
+  deviceLibraryId String   @map("device_library_id")
+  pushToken       String   @map("push_token")
+  cardId          String   @map("card_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  card            Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@id([deviceLibraryId, cardId])
+  @@index([cardId])
+  @@map("apple_devices")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  staffId    String?  @map("staff_id") @db.Uuid
+  action     String
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  details    Json     @default("{}")
+  at         DateTime @default(now()) @db.Timestamptz(3)
+  staff      Staff?   @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@index([at])
+  @@index([staffId, at])
+  @@map("audit_log")
+}

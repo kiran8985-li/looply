@@ -1,0 +1,30 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const baseURL = process.env.APP_BASE_URL ?? "http://127.0.0.1:3000";
+
+// PLAYWRIGHT_CHROMIUM_PATH lets a machine with a pre-installed Chromium skip the download.
+const launchOptions = process.env.PLAYWRIGHT_CHROMIUM_PATH
+  ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH, args: ["--no-sandbox"] }
+  : {};
+
+export default defineConfig({
+  testDir: "./tests/e2e",
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  workers: 1,
+  reporter: "list",
+  use: { baseURL, trace: "off" },
+  // The dashboard is a tablet; the customer pages are phones. Definition of done covers both.
+  projects: [
+    { name: "android-chrome", use: { ...devices["Pixel 7"], launchOptions } },
+    { name: "iphone-safari", use: { ...devices["iPhone 14"], browserName: "chromium", launchOptions } },
+    { name: "tablet", use: { ...devices["iPad (gen 7) landscape"], browserName: "chromium", launchOptions } },
+  ],
+  webServer: {
+    command: "pnpm dev --port 3000",
+    url: baseURL,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+  },
+});

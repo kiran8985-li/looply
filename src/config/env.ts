@@ -1,0 +1,56 @@
+/**
+ * Environment variables, parsed once with zod.
+ *
+ * Only names live in the repository; values live in .env.local on the owner's machine and in
+ * Vercel's environment variables. The app must build, run and pass its tests with no Wallet
+ * variables set at all (CLAUDE.md section 3).
+ */
+
+import { z } from "zod";
+
+const schema = z.object({
+  DATABASE_URL: z.string().min(1).optional(),
+  DIRECT_URL: z.string().min(1).optional(),
+  APP_BASE_URL: z.string().url().default("http://localhost:3000"),
+
+  NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+
+  APPLE_PASS_TYPE_ID: z.string().min(1).optional(),
+  APPLE_TEAM_ID: z.string().min(1).optional(),
+  APPLE_PASS_CERT_PEM: z.string().min(1).optional(),
+  APPLE_PASS_KEY_PEM: z.string().min(1).optional(),
+  APPLE_PASS_KEY_PASSPHRASE: z.string().optional(),
+  APPLE_WWDR_CERT_PEM: z.string().min(1).optional(),
+
+  GOOGLE_WALLET_ISSUER_ID: z.string().min(1).optional(),
+  GOOGLE_SERVICE_ACCOUNT_JSON: z.string().min(1).optional(),
+});
+
+export type Env = z.infer<typeof schema>;
+
+function blankToUndefined(value: string | undefined): string | undefined {
+  return value === undefined || value.trim() === "" ? undefined : value;
+}
+
+let cached: Env | null = null;
+
+export function env(): Env {
+  if (cached) return cached;
+  const raw = Object.fromEntries(
+    Object.keys(schema.shape).map((key) => [key, blankToUndefined(process.env[key])]),
+  );
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    throw new Error(`Invalid environment configuration — ${issues}`);
+  }
+  cached = parsed.data;
+  return cached;
+}
+
+/** Only for tests, which set variables between cases. */
+export function resetEnvCache(): void {
+  cached = null;
+}

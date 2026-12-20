@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-merkur-ink: #141414;
+  --color-merkur-sun: #f5b000;
+  --color-merkur-deep: #1c2a4a;
+  --color-merkur-paper: #faf7f2;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--color-merkur-paper);
+  color: var(--color-merkur-ink);
+}

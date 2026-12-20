@@ -1,0 +1,45 @@
+/**
+ * Domain types. Plain TypeScript: no framework, database or vendor imports (CLAUDE.md section 4).
+ *
+ * The card is a visit record only. Nothing here issues, redeems or values anything.
+ */
+
+export const VISIT_RECORD_DISCLAIMER = "Visit record only. Not a redeemable ticket." as const;
+
+export type CardStatus = "active" | "completed" | "expired";
+export type VisitStatus = "pending" | "approved" | "rejected" | "voided";
+export type VisitSource = "nfc" | "qr" | "staff_scan" | "registration";
+export type StaffRole = "staff" | "manager";
+
+/** A London calendar date as `YYYY-MM-DD`. */
+export type LondonDate = string;
+
+export type Campaign = {
+  id: string;
+  name: string;
+  startsAt: Date;
+  endsAt: Date;
+  stampCount: number;
+  /** Display text only. The app issues nothing. */
+  stampLabels: readonly string[];
+};
+
+export type Card = {
+  id: string;
+  publicCode: string;
+  status: CardStatus;
+  stamps: number;
+};
+
+export type Visit = {
+  id: string;
+  cardId: string;
+  source: VisitSource;
+  status: VisitStatus;
+  requestedAt: Date;
+  decidedAt: Date | null;
+  approvedDate: LondonDate | null;
+  staffId: string | null;
+  idChecked: boolean;
+  reason: string | null;
+};

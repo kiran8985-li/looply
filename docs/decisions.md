@@ -49,4 +49,9 @@
 | 2026-12-21 | A database trigger refuses a staff row whose organisation is not the one owning their venue | Otherwise a row could read one tenant's dashboard while belonging to another |
 | 2026-12-21 | The seed creates TWO tenants | A single-tenant seed lets a missing scope pass every test, which is the bug this work exists to prevent |
 | 2026-12-21 | The disclaimer, brand colours and logo move to the organisation | "Visit record only. Not a redeemable ticket." is a gambling-venue safeguard and reads as nonsense on a café's card. It stays the default, and mandatory for betting venues |
+| 2026-12-21 | Branding comes from the organisation: name, disclaimer, brand colour and logo | A prospect's demo cannot say MERKUR on it. The customer pages, the dashboard header and the Google pass all read the tenant's own row |
+| 2026-12-21 | Self-serve sign-up creates organisation, venue, campaign and first manager in one transaction | A half-made business — a venue with no campaign, or a manager who cannot sign in — is worse than no business |
+| 2026-12-21 | `DEMO_MODE=true` opts a deployment into passwordless sign-up, and says so on every screen | A client-facing demo needs a way in without Supabase. Making it an explicit switch, rather than a fallback, keeps a real deployment shut by default; Supabase Auth always wins where configured |
+| 2026-12-21 | The development sign-in asks for an email instead of listing the staff to pick from | The list showed every tenant's staff names to any visitor — a tenant leak on the one page that has no tenant yet. Found when a second business's manager appeared in the test's sign-in list |
+| 2026-12-21 | A new tenant starts on the conservative disclaimer and default labels | They can change the wording; they cannot start with none |
 

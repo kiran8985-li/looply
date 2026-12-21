@@ -9,6 +9,7 @@ import {
   PrismaDashboardRepository,
   PrismaCardRepository,
   PrismaRegistrationStore,
+  PrismaTenantStore,
   PrismaWalletSyncQueue,
   PrismaVisitRepository,
 } from "@/adapters/db/prisma/repositories";
@@ -20,7 +21,7 @@ import { newCardToken } from "@/lib/tokens";
 import { DevStaffAuth } from "@/adapters/auth/dev/dev-staff-auth";
 import { SupabaseStaffAuth } from "@/adapters/auth/supabase/supabase-staff-auth";
 import { UnavailableStaffAuth } from "@/adapters/auth/unavailable-staff-auth";
-import { isSupabaseAuthConfigured } from "./features";
+import { isDemoMode, isSupabaseAuthConfigured } from "./features";
 import type { StaffAuth } from "@/ports/auth";
 import type {
   AuditLogRepository,
@@ -28,6 +29,7 @@ import type {
   CampaignRepository,
   CardRepository,
   RegistrationStore,
+  TenantStore,
   VisitRepository,
 } from "@/ports/repositories";
 
@@ -36,6 +38,7 @@ export type Container = {
   cards: CardRepository;
   visits: VisitRepository;
   registrations: RegistrationStore;
+  tenants: TenantStore;
   auditLog: AuditLogRepository;
   dashboard: DashboardRepository;
   auth: StaffAuth;
@@ -52,7 +55,9 @@ export type Container = {
  */
 function chooseStaffAuth(): StaffAuth {
   if (isSupabaseAuthConfigured()) return new SupabaseStaffAuth();
-  if (process.env.NODE_ENV === "production") return new UnavailableStaffAuth();
+  // A deployment marked DEMO_MODE is meant to be signed into without a password. Any other
+  // production deployment without Supabase keys stays shut.
+  if (process.env.NODE_ENV === "production" && !isDemoMode()) return new UnavailableStaffAuth();
   return new DevStaffAuth();
 }
 
@@ -65,6 +70,7 @@ export function getContainer(): Container {
     cards: new PrismaCardRepository(),
     visits: new PrismaVisitRepository(),
     registrations: new PrismaRegistrationStore(),
+    tenants: new PrismaTenantStore(),
     auditLog: new PrismaAuditLogRepository(),
     dashboard: new PrismaDashboardRepository(),
     auth: chooseStaffAuth(),

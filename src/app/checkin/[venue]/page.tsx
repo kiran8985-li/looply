@@ -27,7 +27,7 @@ export default async function CheckInPage({ params, searchParams }: Props) {
   const found = await campaigns.currentForVenue(venueSlug);
   if (!found) notFound();
 
-  const { venue, campaign } = found;
+  const { organisation, venue, campaign } = found;
   const phase = campaignPhase(campaign, clock.now());
   const token = (await cookies()).get("looply_card")?.value;
   const known = token ? await cards.findByToken(token) : null;
@@ -40,7 +40,7 @@ export default async function CheckInPage({ params, searchParams }: Props) {
   return (
     <main className="mx-auto max-w-md px-5 py-8">
       <p className="text-xs font-semibold tracking-widest text-merkur-deep/60 uppercase">
-        MERKUR {venue.name}
+        {organisation.name} · {venue.name}
       </p>
       <h1 className="mt-1 text-2xl font-bold">Check in</h1>
 
@@ -72,7 +72,7 @@ export default async function CheckInPage({ params, searchParams }: Props) {
       )}
 
       <footer className="mt-8 border-t border-merkur-deep/10 pt-4">
-        <Disclaimer />
+        <Disclaimer text={organisation.disclaimer} />
       </footer>
     </main>
   );

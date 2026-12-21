@@ -26,6 +26,12 @@ const { privateKey } = generateKeyPairSync("rsa", {
 const serviceAccount = { client_email: "looply@example.invalid", private_key: privateKey };
 
 const subject: PassSubject = {
+  brand: {
+    organisationName: "MERKUR Slots",
+    disclaimer: "Visit record only. Not a redeemable ticket.",
+    brandInk: "#1c2a4a",
+    logoUri: null,
+  },
   card: { id: "card-1", publicCode: "WEL-0001", status: "active", stamps: 2 },
   cardToken: "Zm9vYmFyYmF6cXV4",
   campaign: {

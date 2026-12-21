@@ -27,6 +27,19 @@ export function isSupabaseAuthConfigured(): boolean {
   return Boolean(e.NEXT_PUBLIC_SUPABASE_URL && e.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
+/**
+ * A public demo deployment: passwordless sign-up and sign-in, clearly marked. Supabase Auth
+ * always wins where it is configured, so turning this on cannot weaken a real deployment.
+ */
+export function isDemoMode(): boolean {
+  return env().DEMO_MODE === true && !isSupabaseAuthConfigured();
+}
+
+/** Can a visitor create a tenant for themselves right now? */
+export function isSelfServeSignUpOpen(): boolean {
+  return isDemoMode() || process.env.NODE_ENV !== "production";
+}
+
 export function isDatabaseConfigured(): boolean {
   return Boolean(env().DATABASE_URL);
 }

@@ -32,7 +32,7 @@ export default async function CardPage({ params, searchParams }: Props) {
   const view = await cards.findByToken(token);
   if (!view) notFound();
 
-  const { card, campaign, venue, customer, visits } = view;
+  const { organisation, card, campaign, venue, customer, visits } = view;
   const now = clock.now();
   const status = cardStatusFor(card, campaign, now);
   const labels = stampLabelsFor(campaign);
@@ -53,13 +53,16 @@ export default async function CardPage({ params, searchParams }: Props) {
         </p>
       ) : null}
 
-      <section className="rounded-2xl bg-merkur-deep p-5 text-white shadow-lg">
+      <section
+        className="rounded-2xl p-5 text-white shadow-lg"
+        style={{ backgroundColor: organisation.brandInk }}
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold tracking-widest uppercase opacity-70">
-              MERKUR {venue.name}
+              {organisation.name} · {venue.name}
             </p>
-            <h1 className="mt-1 text-xl font-bold">{campaign.name} card</h1>
+            <h1 className="mt-1 text-xl font-bold">{campaign.name}</h1>
           </div>
           <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
             {STATUS_TEXT[status]}
@@ -128,7 +131,7 @@ export default async function CardPage({ params, searchParams }: Props) {
           Campaign {formatLondon(campaign.startsAt)} to {formatLondon(campaign.endsAt)}. Staff check
           ID at the door.
         </p>
-        <Disclaimer />
+        <Disclaimer text={organisation.disclaimer} />
       </footer>
     </main>
   );

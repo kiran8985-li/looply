@@ -44,6 +44,12 @@ export async function GET(request: NextRequest) {
 
   try {
     const url = await google.addToWalletUrl({
+      brand: {
+        organisationName: view.organisation.name,
+        disclaimer: view.organisation.disclaimer,
+        brandInk: view.organisation.brandInk,
+        logoUri: view.organisation.logoUri,
+      },
       card: view.card,
       cardToken: view.cardToken,
       campaign: view.campaign,

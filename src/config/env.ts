@@ -18,6 +18,15 @@ const schema = z.object({
    * protection — staff approval is. Raise it if a busy night trips it.
    */
   JOIN_RATE_LIMIT_PER_10_MIN: z.coerce.number().int().positive().max(100000).default(60),
+  /**
+   * Runs this deployment as a public demo: anyone can sign up and is signed in without a
+   * password. For showing the product, never for a venue holding real customers. Off unless
+   * set to "true", and the app says so on every screen when it is on.
+   */
+  DEMO_MODE: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
 
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),

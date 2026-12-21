@@ -131,10 +131,12 @@ export async function signInAsAction(_prev: ActionState, form: FormData): Promis
 
 export async function signInAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const auth = getContainer().auth;
+  // The development stand-in has no passwords, so one is not demanded here; the Supabase
+  // adapter refuses an empty one itself.
   const parsed = z
-    .object({ email: z.string().email(), password: z.string().min(1) })
-    .safeParse({ email: form.get("email"), password: form.get("password") });
-  if (!parsed.success) return { ok: false, message: "Enter your email and password." };
+    .object({ email: z.string().email(), password: z.string().default("") })
+    .safeParse({ email: form.get("email"), password: form.get("password") ?? "" });
+  if (!parsed.success) return { ok: false, message: "Enter your email address." };
 
   const result = await auth.signIn(parsed.data);
   if (!result.ok) return { ok: false, message: result.message };

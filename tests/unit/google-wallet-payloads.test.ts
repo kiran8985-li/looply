@@ -14,13 +14,19 @@ import {
   objectIdFor,
   walletId,
 } from "@/adapters/wallet/google/payloads";
-import { VISIT_RECORD_DISCLAIMER } from "@/domain/types";
+import { DEFAULT_DISCLAIMER } from "@/domain/types";
 import type { PassSubject } from "@/ports/wallet";
 
 const ISSUER = "3388000000012345678";
 const OPTIONS = { appBaseUrl: "https://looply.example.invalid" };
 
 const subject: PassSubject = {
+  brand: {
+    organisationName: "MERKUR Slots",
+    disclaimer: "Visit record only. Not a redeemable ticket.",
+    brandInk: "#1c2a4a",
+    logoUri: null,
+  },
   card: { id: "card-1", publicCode: "WEL-0001", status: "active", stamps: 2 },
   cardToken: "Zm9vYmFyYmF6cXV4",
   campaign: {
@@ -48,11 +54,11 @@ describe("wallet ids", () => {
 });
 
 describe("buildLoyaltyClass", () => {
-  const built = buildLoyaltyClass(ISSUER, subject, { appBaseUrl: "https://example.invalid" });
+  const built = buildLoyaltyClass(ISSUER, subject);
 
   it("identifies the venue and the campaign", () => {
     expect(built.id).toBe(`${ISSUER}.campaign-campaign-1`);
-    expect(built.issuerName).toBe("MERKUR Welling");
+    expect(built.issuerName).toBe("MERKUR Slots");
     expect(built.programName).toBe("Festive card");
     expect(built.countryCode).toBe("GB");
   });
@@ -63,7 +69,7 @@ describe("buildLoyaltyClass", () => {
 
   it("carries the disclaimer, as every pass must", () => {
     const disclaimer = built.textModulesData?.find((m) => m.id === "disclaimer");
-    expect(disclaimer?.body).toContain(VISIT_RECORD_DISCLAIMER);
+    expect(disclaimer?.body).toContain(DEFAULT_DISCLAIMER);
   });
 
   it("lists the six stamp labels", () => {
@@ -77,13 +83,13 @@ describe("buildLoyaltyClass", () => {
   });
 
   it("wraps a logo in the Image shape Google documents", () => {
-    const withLogo = buildLoyaltyClass(ISSUER, subject, {
-      appBaseUrl: "https://example.invalid",
-      logoUri: "https://example.invalid/logo.png",
+    const withLogo = buildLoyaltyClass(ISSUER, {
+      ...subject,
+      brand: { ...subject.brand, logoUri: "https://example.invalid/logo.png" },
     });
     expect(withLogo.programLogo).toEqual({
       sourceUri: { uri: "https://example.invalid/logo.png" },
-      contentDescription: { defaultValue: { language: "en-GB", value: "MERKUR Welling" } },
+      contentDescription: { defaultValue: { language: "en-GB", value: "MERKUR Slots" } },
     });
   });
 
@@ -151,7 +157,7 @@ describe("buildLoyaltyObject", () => {
 
   it("carries the disclaimer", () => {
     expect(built.textModulesData?.find((m) => m.id === "disclaimer")?.body).toBe(
-      VISIT_RECORD_DISCLAIMER,
+      DEFAULT_DISCLAIMER,
     );
   });
 });

@@ -23,7 +23,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div>
             <p className="text-xs font-semibold tracking-widest uppercase opacity-70">
-              MERKUR {staff.venueName}
+              {staff.organisationName} · {staff.venueName}
             </p>
             <h1 className="text-lg font-bold">Looply dashboard</h1>
           </div>

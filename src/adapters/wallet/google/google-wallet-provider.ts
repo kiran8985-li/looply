@@ -53,7 +53,7 @@ export class GoogleWalletProvider implements WalletProvider {
   private async ensureClass(subject: PassSubject): Promise<void> {
     const api = this.client();
     const id = classIdFor(this.issuerId(), subject.campaign.id);
-    const wanted = buildLoyaltyClass(this.issuerId(), subject, { appBaseUrl: env().APP_BASE_URL });
+    const wanted = buildLoyaltyClass(this.issuerId(), subject);
     const existing = await api.getClass(id);
     if (!existing) {
       await api.insertClass(wanted);

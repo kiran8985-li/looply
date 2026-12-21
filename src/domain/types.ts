@@ -4,7 +4,11 @@
  * The card is a visit record only. Nothing here issues, redeems or values anything.
  */
 
-export const VISIT_RECORD_DISCLAIMER = "Visit record only. Not a redeemable ticket." as const;
+/**
+ * The default disclaimer, and the mandatory one for a gambling or betting venue. A tenant may
+ * set its own wording; it may not have none.
+ */
+export const DEFAULT_DISCLAIMER = "Visit record only. Not a redeemable ticket." as const;
 
 export type CardStatus = "active" | "completed" | "expired";
 export type VisitStatus = "pending" | "approved" | "rejected" | "voided";

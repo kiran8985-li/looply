@@ -8,7 +8,17 @@ import type { Campaign, Card, LondonDate } from "@/domain/types";
 
 export type WalletKind = "apple" | "google";
 
+export type PassBrand = {
+  /** The tenant's name, as it appears on the pass. */
+  organisationName: string;
+  disclaimer: string;
+  /** Hex, e.g. "#1c2a4a". */
+  brandInk: string;
+  logoUri: string | null;
+};
+
 export type PassSubject = {
+  brand: PassBrand;
   card: Card;
   /** The card's random token. It is what the pass QR code carries. Never logged. */
   cardToken: string;

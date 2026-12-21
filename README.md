@@ -36,6 +36,8 @@ pnpm test:e2e                # needs a seeded database
 | `/join/[venue]` | Customer | Registration, from NFC tag 1 or its QR code |
 | `/checkin/[venue]` | Customer | Check-in, from NFC tag 2 or its QR code |
 | `/card/[token]` | Customer | The web card: stamps, visits, disclaimer |
+| `/` | Anyone | Landing page |
+| `/signup` | Anyone | Self-serve: a business creates its organisation, venue, campaign and first manager |
 | `/sign-in` | Staff | Staff sign-in |
 | `/dashboard` | Staff | Today: pending check-ins, approve/reject, scan card, totals |
 | `/dashboard/customers` | Staff | Search by name, mobile or card code |
@@ -48,5 +50,8 @@ pnpm test:e2e                # needs a seeded database
 Google Wallet is switched on by two environment variables; see `docs/google-wallet-setup.md`.
 With neither Wallet configured the web card carries the stamps on its own.
 
-Status: Days 1 to 3 and Day 5 built; Apple Wallet (Day 4) deferred by the owner. Deploying is
-the owner's step — see `docs/deploying.md`.
+Looply is a multi-tenant SaaS: any venue signs up and runs its own card. MERKUR Welling is the
+worked example in the seed, not a hard-coded customer.
+
+Set `DEMO_MODE=true` to run a public demo with passwordless sign-up, clearly marked on every
+screen. Deploying is the owner's step — see `docs/deploying.md`.

@@ -30,6 +30,12 @@ export type CardAfterChange = {
 
 function subjectFor(view: CardView, after: CardAfterChange): PassSubject {
   return {
+    brand: {
+      organisationName: view.organisation.name,
+      disclaimer: view.organisation.disclaimer,
+      brandInk: view.organisation.brandInk,
+      logoUri: view.organisation.logoUri,
+    },
     card: { ...view.card, stamps: after.stamps, status: after.status },
     cardToken: view.cardToken,
     campaign: view.campaign,

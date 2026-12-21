@@ -40,6 +40,14 @@ export async function staffByAuthUserId(authUserId: string): Promise<StaffMember
   return row ? toStaff(row) : null;
 }
 
+export async function staffByEmail(email: string): Promise<StaffMember | null> {
+  const row = await prisma.staff.findUnique({
+    where: { email: email.trim().toLowerCase() },
+    include: { venue: true, organisation: true },
+  });
+  return row ? toStaff(row) : null;
+}
+
 export async function staffForVenue(venueSlug: string): Promise<StaffMember[]> {
   const rows = await prisma.staff.findMany({
     where: { venue: { slug: venueSlug } },

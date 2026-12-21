@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Looply — MERKUR loyalty card",
-  description: "Digital stamp card for MERKUR Slots. Visit record only. Not a redeemable ticket.",
+  title: "Looply — digital loyalty cards",
+  description: "Digital stamp cards in Apple Wallet and Google Wallet, with no app to download.",
   robots: { index: false, follow: false },
 };
 

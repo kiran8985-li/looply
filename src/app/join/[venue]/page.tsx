@@ -20,7 +20,7 @@ export default async function JoinPage({ params, searchParams }: Props) {
   const found = await campaigns.currentForVenue(venueSlug);
   if (!found) notFound();
 
-  const { venue, campaign } = found;
+  const { organisation, venue, campaign } = found;
   const phase = campaignPhase(campaign, clock.now());
   const labels = stampLabelsFor(campaign);
 
@@ -28,9 +28,9 @@ export default async function JoinPage({ params, searchParams }: Props) {
     <main className="mx-auto max-w-md px-5 py-8">
       <header>
         <p className="text-xs font-semibold tracking-widest text-merkur-deep/60 uppercase">
-          MERKUR {venue.name}
+          {organisation.name} · {venue.name}
         </p>
-        <h1 className="mt-1 text-2xl font-bold">{campaign.name} card</h1>
+        <h1 className="mt-1 text-2xl font-bold">{campaign.name}</h1>
         <p className="mt-2 text-sm text-merkur-deep/80">
           {campaign.stampCount} stamps, one per visit. Runs {formatLondon(campaign.startsAt)} to{" "}
           {formatLondon(campaign.endsAt)}.
@@ -98,9 +98,9 @@ export default async function JoinPage({ params, searchParams }: Props) {
                 className="mt-0.5 size-5 shrink-0"
               />
               <span>
-                I agree that MERKUR {venue.name} may hold my name and mobile number to run this
-                loyalty card. Nothing else is collected, and the data is deleted at the end of the
-                agreed retention period.
+                I agree that {organisation.name} may hold my name and mobile number to run this
+                loyalty card. Nothing else is collected, and I can ask them to delete it at any
+                time.
               </span>
             </label>
           </div>
@@ -115,7 +115,7 @@ export default async function JoinPage({ params, searchParams }: Props) {
           <p className="text-xs text-merkur-deep/70">
             Staff check ID at the door. Your first visit appears for staff to approve.
           </p>
-          <Disclaimer />
+          <Disclaimer text={organisation.disclaimer} />
         </form>
       )}
 

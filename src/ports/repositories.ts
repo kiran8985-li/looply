@@ -114,6 +114,40 @@ export type RegistrationResult = {
   existing: boolean;
 };
 
+export type TenantSignUp = {
+  organisationName: string;
+  organisationSlug: string;
+  venueName: string;
+  venueSlug: string;
+  disclaimer: string;
+  campaignName: string;
+  stampCount: number;
+  stampLabels: string[];
+  startsAt: Date;
+  endsAt: Date;
+  managerName: string;
+  managerEmail: string;
+  authUserId: string;
+};
+
+export type TenantCreated = {
+  organisationId: string;
+  venueId: string;
+  venueSlug: string;
+  campaignId: string;
+  staffId: string;
+};
+
+export interface TenantStore {
+  /** Slugs already in use, so a new one can step around them. */
+  takenOrganisationSlugs(): Promise<string[]>;
+  takenVenueSlugs(): Promise<string[]>;
+  /** Organisation, venue, campaign and first manager, in one transaction. */
+  create(input: TenantSignUp): Promise<TenantCreated>;
+  /** Whether anyone already signed up with this email. */
+  emailTaken(email: string): Promise<boolean>;
+}
+
 export interface RegistrationStore {
   /**
    * Creates customer, card and (per the owner's decision) the first pending visit in ONE

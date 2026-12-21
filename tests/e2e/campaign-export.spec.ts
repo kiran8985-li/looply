@@ -31,15 +31,16 @@ async function save(page: Page) {
   await button.click();
 }
 
-async function signIn(page: Page, who: RegExp) {
+async function signIn(page: Page, email: string) {
   await page.goto("/sign-in");
-  await page.getByRole("button", { name: who }).click();
+  await page.getByRole("textbox", { name: "Email" }).fill(email);
+  await page.getByRole("button", { name: /^Sign in$/ }).click();
   await page.waitForURL(/\/dashboard$/);
 }
 
 test.describe("campaign", () => {
   test("a manager edits a stamp label and it reaches the customer's card", async ({ page }) => {
-    await signIn(page, /Demo Pat/);
+    await signIn(page, "demo.pat@example.invalid");
     await page.goto("/dashboard/campaign");
 
     const label = page.getByRole("textbox", { name: "Stamp 2 label" });
@@ -60,7 +61,7 @@ test.describe("campaign", () => {
   });
 
   test("shortening the card asks before it throws labels away", async ({ page }) => {
-    await signIn(page, /Demo Pat/);
+    await signIn(page, "demo.pat@example.invalid");
     await page.goto("/dashboard/campaign");
 
     // Six labels on screen; ask for four.
@@ -95,7 +96,7 @@ test.describe("campaign", () => {
   });
 
   test("the campaign cannot end before it starts", async ({ page }) => {
-    await signIn(page, /Demo Pat/);
+    await signIn(page, "demo.pat@example.invalid");
     await page.goto("/dashboard/campaign");
 
     const starts = await page.getByLabel("Starts").inputValue();
@@ -109,7 +110,7 @@ test.describe("campaign", () => {
   });
 
   test("staff see neither tab, and are refused if they type the address", async ({ page }) => {
-    await signIn(page, /Demo Robin/);
+    await signIn(page, "demo.robin@example.invalid");
 
     await expect(page.getByRole("link", { name: "Campaign" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Export" })).toHaveCount(0);
@@ -122,7 +123,7 @@ test.describe("campaign", () => {
   });
 
   test("the export endpoint refuses a staff member outright", async ({ page }) => {
-    await signIn(page, /Demo Robin/);
+    await signIn(page, "demo.robin@example.invalid");
     const response = await page.request.get("/api/export?what=customers", { maxRedirects: 0 });
     expect(response.status()).toBe(403);
   });
@@ -130,7 +131,7 @@ test.describe("campaign", () => {
 
 test.describe("export", () => {
   test("a manager downloads the customers file", async ({ page }) => {
-    await signIn(page, /Demo Pat/);
+    await signIn(page, "demo.pat@example.invalid");
     await page.goto("/dashboard/export");
 
     const response = await page.request.get("/api/export?what=customers");
@@ -145,14 +146,14 @@ test.describe("export", () => {
   });
 
   test("a manager downloads the visits file", async ({ page }) => {
-    await signIn(page, /Demo Pat/);
+    await signIn(page, "demo.pat@example.invalid");
     const response = await page.request.get("/api/export?what=visits");
     expect(response.status()).toBe(200);
     expect(body(await response.text())).toContain("ID checked");
   });
 
   test("an unknown export is refused", async ({ page }) => {
-    await signIn(page, /Demo Pat/);
+    await signIn(page, "demo.pat@example.invalid");
     const response = await page.request.get("/api/export?what=everything", { maxRedirects: 0 });
     expect(response.status()).toBe(400);
   });

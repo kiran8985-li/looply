@@ -21,9 +21,10 @@ async function register(page: Page, name: string): Promise<{ cardUrl: string; co
   return { cardUrl: page.url(), code };
 }
 
-async function signIn(page: Page, who: RegExp) {
+async function signIn(page: Page, email: string) {
   await page.goto("/sign-in");
-  await page.getByRole("button", { name: who }).click();
+  await page.getByRole("textbox", { name: "Email" }).fill(email);
+  await page.getByRole("button", { name: /^Sign in$/ }).click();
   await page.waitForURL(/\/dashboard$/);
 }
 
@@ -32,12 +33,15 @@ test.describe("staff dashboard", () => {
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/sign-in/);
     await expect(page.getByRole("heading", { name: /Staff sign-in/i })).toBeVisible();
+    // The page must not show who works where: it has no tenant yet, so a staff list would be
+    // every business's people on one screen.
+    await expect(page.getByRole("button", { name: /Demo Robin|Demo Pat/ })).toHaveCount(0);
   });
 
   test("a staff member approves a check-in and the stamp lands on the card", async ({ page }) => {
     const { cardUrl, code } = await register(page, "Demo Approve");
 
-    await signIn(page, /Demo Robin/);
+    await signIn(page, "demo.robin@example.invalid");
     await expect(page.getByRole("heading", { name: /Waiting for approval/i })).toBeVisible();
 
     const row = page.locator("li").filter({ hasText: code });
@@ -54,7 +58,7 @@ test.describe("staff dashboard", () => {
   test("the same card cannot take a second stamp on one day", async ({ page }) => {
     const { code } = await register(page, "Demo Twice Today");
 
-    await signIn(page, /Demo Robin/);
+    await signIn(page, "demo.robin@example.invalid");
     const row = page.locator("li").filter({ hasText: code });
     await row.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByRole("status").first()).toContainText(/stamp 1 of 6 added/i);
@@ -69,7 +73,7 @@ test.describe("staff dashboard", () => {
   test("staff scan a card code and the stamp is added in one step", async ({ page }) => {
     const { cardUrl, code } = await register(page, "Demo Scan");
 
-    await signIn(page, /Demo Robin/);
+    await signIn(page, "demo.robin@example.invalid");
     const panel = page.getByRole("complementary");
     await panel.getByLabel("Card code").fill(code);
     await panel.getByRole("checkbox", { name: /ID checked/i }).check();
@@ -81,7 +85,7 @@ test.describe("staff dashboard", () => {
   });
 
   test("an unknown card code is refused", async ({ page }) => {
-    await signIn(page, /Demo Robin/);
+    await signIn(page, "demo.robin@example.invalid");
     const panel = page.getByRole("complementary");
     await panel.getByLabel("Card code").fill("DEM-9999");
     await panel.getByRole("button", { name: /Add stamp/i }).click();
@@ -91,7 +95,7 @@ test.describe("staff dashboard", () => {
   test("a rejected check-in adds no stamp", async ({ page }) => {
     const { cardUrl, code } = await register(page, "Demo Reject");
 
-    await signIn(page, /Demo Robin/);
+    await signIn(page, "demo.robin@example.invalid");
     const row = page.locator("li").filter({ hasText: code });
     await row.getByRole("button", { name: "Reject" }).click();
     await expect(page.locator("li").filter({ hasText: code })).toHaveCount(0);
@@ -103,7 +107,7 @@ test.describe("staff dashboard", () => {
   test("Customers finds a card by its code", async ({ page }) => {
     const { code } = await register(page, "Demo Searchable");
 
-    await signIn(page, /Demo Robin/);
+    await signIn(page, "demo.robin@example.invalid");
     await page.goto("/dashboard/customers");
     await page.getByRole("searchbox", { name: /Search customers/i }).fill(code);
     await page.getByRole("button", { name: "Search" }).click();
@@ -115,7 +119,7 @@ test.describe("staff dashboard", () => {
   test("Activity shows who decided what, and only a manager can void", async ({ page }) => {
     const { code } = await register(page, "Demo Audited");
 
-    await signIn(page, /Demo Robin/);
+    await signIn(page, "demo.robin@example.invalid");
     const row = page.locator("li").filter({ hasText: code });
     await row.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByRole("status").first()).toContainText(/stamp 1 of 6/i);
@@ -129,7 +133,7 @@ test.describe("staff dashboard", () => {
 
     // A manager sees the button and can void with a reason.
     await page.getByRole("button", { name: "Sign out" }).click();
-    await signIn(page, /Demo Pat/);
+    await signIn(page, "demo.pat@example.invalid");
     await page.goto("/dashboard/activity");
     const managerEntry = page.locator("li").filter({ hasText: code }).first();
     await managerEntry.getByRole("button", { name: /Void stamp/i }).click();

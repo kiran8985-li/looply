@@ -20,6 +20,9 @@ import type {
   RegistrationInput,
   RegistrationResult,
   RegistrationStore,
+  TenantCreated,
+  TenantSignUp,
+  TenantStore,
   VisitRepository,
   ActivityEntry,
   CustomerSummary,
@@ -151,6 +154,72 @@ export class PrismaCardRepository implements CardRepository {
       include: cardInclude,
     });
     return row ? toCardView(row as unknown as CardRow) : null;
+  }
+}
+
+export class PrismaTenantStore implements TenantStore {
+  async takenOrganisationSlugs(): Promise<string[]> {
+    const rows = await prisma.organisation.findMany({ select: { slug: true } });
+    return rows.map((row) => row.slug);
+  }
+
+  async takenVenueSlugs(): Promise<string[]> {
+    const rows = await prisma.venue.findMany({ select: { slug: true } });
+    return rows.map((row) => row.slug);
+  }
+
+  async emailTaken(email: string): Promise<boolean> {
+    return (await prisma.staff.count({ where: { email } })) > 0;
+  }
+
+  /**
+   * A whole tenant in one transaction. If any part fails, the business is not half-created with
+   * a venue but no campaign, or a manager who cannot sign in.
+   */
+  async create(input: TenantSignUp): Promise<TenantCreated> {
+    return prisma.$transaction(async (tx) => {
+      const organisation = await tx.organisation.create({
+        data: {
+          name: input.organisationName,
+          slug: input.organisationSlug,
+          disclaimer: input.disclaimer,
+        },
+      });
+      const venue = await tx.venue.create({
+        data: {
+          organisationId: organisation.id,
+          name: input.venueName,
+          slug: input.venueSlug,
+        },
+      });
+      const campaign = await tx.campaign.create({
+        data: {
+          venueId: venue.id,
+          name: input.campaignName,
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+          stampCount: input.stampCount,
+          stampLabels: input.stampLabels,
+        },
+      });
+      const staff = await tx.staff.create({
+        data: {
+          authUserId: input.authUserId,
+          name: input.managerName,
+          email: input.managerEmail,
+          role: "manager",
+          organisationId: organisation.id,
+          venueId: venue.id,
+        },
+      });
+      return {
+        organisationId: organisation.id,
+        venueId: venue.id,
+        venueSlug: venue.slug,
+        campaignId: campaign.id,
+        staffId: staff.id,
+      };
+    });
   }
 }
 

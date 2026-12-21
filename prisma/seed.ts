@@ -29,10 +29,31 @@ const FESTIVE_LABELS = [
 ];
 
 async function main() {
+  // Two tenants on purpose. A single-tenant seed would let a missing scope pass every test,
+  // which is exactly the bug rule 8 exists to catch.
+  const merkur = await prisma.organisation.upsert({
+    where: { slug: "merkur" },
+    update: { name: "MERKUR Slots" },
+    create: { name: "MERKUR Slots", slug: "merkur" },
+  });
+  const demoOrg = await prisma.organisation.upsert({
+    where: { slug: "demo-co" },
+    update: { name: "Demo Leisure" },
+    create: {
+      name: "Demo Leisure",
+      slug: "demo-co",
+      // A different tenant, with its own wording and colours.
+      disclaimer: "Visit record only. Not a redeemable ticket.",
+      brandInk: "#1c2a4a",
+      brandAccent: "#f5b000",
+    },
+  });
+
   const venue = await prisma.venue.upsert({
     where: { slug: "welling" },
-    update: { name: "Welling" },
+    update: { name: "Welling", organisationId: merkur.id },
     create: {
+      organisationId: merkur.id,
       name: "Welling",
       slug: "welling",
       // Welling high street, to the nearest street. Used for pass relevance only.
@@ -62,23 +83,25 @@ async function main() {
 
   await prisma.staff.upsert({
     where: { authUserId: "demo-manager" },
-    update: { name: "Demo Morgan", email: "demo.morgan@example.invalid", role: "manager", venueId: venue.id },
+    update: { name: "Demo Morgan", email: "demo.morgan@example.invalid", role: "manager", organisationId: merkur.id, venueId: venue.id },
     create: {
       authUserId: "demo-manager",
       name: "Demo Morgan",
       email: "demo.morgan@example.invalid",
       role: "manager",
+      organisationId: merkur.id,
       venueId: venue.id,
     },
   });
   await prisma.staff.upsert({
     where: { authUserId: "demo-staff" },
-    update: { name: "Demo Sam", email: "demo.sam@example.invalid", role: "staff", venueId: venue.id },
+    update: { name: "Demo Sam", email: "demo.sam@example.invalid", role: "staff", organisationId: merkur.id, venueId: venue.id },
     create: {
       authUserId: "demo-staff",
       name: "Demo Sam",
       email: "demo.sam@example.invalid",
       role: "staff",
+      organisationId: merkur.id,
       venueId: venue.id,
     },
   });
@@ -87,8 +110,14 @@ async function main() {
   // through before 26 December. /join/welling honestly shows "not open yet" until then.
   const demoVenue = await prisma.venue.upsert({
     where: { slug: "demo" },
-    update: { name: "Demo (testing)" },
-    create: { name: "Demo (testing)", slug: "demo", latitude: 51.4595, longitude: 0.1057 },
+    update: { name: "Demo (testing)", organisationId: demoOrg.id },
+    create: {
+      organisationId: demoOrg.id,
+      name: "Demo (testing)",
+      slug: "demo",
+      latitude: 51.4595,
+      longitude: 0.1057,
+    },
   });
   const demoCampaign = await prisma.campaign.findFirst({
     where: { venueId: demoVenue.id, name: "Festive (demo)" },
@@ -119,23 +148,25 @@ async function main() {
   }
   await prisma.staff.upsert({
     where: { authUserId: "demo-manager-demo-venue" },
-    update: { name: "Demo Pat", email: "demo.pat@example.invalid", role: "manager", venueId: demoVenue.id },
+    update: { name: "Demo Pat", email: "demo.pat@example.invalid", role: "manager", organisationId: demoOrg.id, venueId: demoVenue.id },
     create: {
       authUserId: "demo-manager-demo-venue",
       name: "Demo Pat",
       email: "demo.pat@example.invalid",
       role: "manager",
+      organisationId: demoOrg.id,
       venueId: demoVenue.id,
     },
   });
   await prisma.staff.upsert({
     where: { authUserId: "demo-staff-demo-venue" },
-    update: { name: "Demo Robin", email: "demo.robin@example.invalid", role: "staff", venueId: demoVenue.id },
+    update: { name: "Demo Robin", email: "demo.robin@example.invalid", role: "staff", organisationId: demoOrg.id, venueId: demoVenue.id },
     create: {
       authUserId: "demo-staff-demo-venue",
       name: "Demo Robin",
       email: "demo.robin@example.invalid",
       role: "staff",
+      organisationId: demoOrg.id,
       venueId: demoVenue.id,
     },
   });
@@ -172,6 +203,7 @@ async function main() {
     orderBy: { publicCode: "asc" },
   });
 
+  console.log(`Seeded organisations "${merkur.name}" and "${demoOrg.name}" — two tenants.`);
   console.log(`Seeded venue "${venue.name}" and campaign "${campaign.name}" (26 Dec - 3 Jan).`);
   console.log('Seeded venue "Demo (testing)" with a campaign running now: open /join/demo.');
   console.log("Staff: Demo Morgan (manager), Demo Sam (staff).");

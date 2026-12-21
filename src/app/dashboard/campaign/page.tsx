@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
+import { scopeOf } from "@/ports/auth";
 import { stampLabelsFor } from "@/domain/campaign";
 import { CampaignForm } from "./CampaignForm";
 
@@ -24,7 +25,7 @@ export default async function CampaignPage() {
     return <p className="rounded-xl bg-white p-6 text-sm shadow-sm">This venue has no campaign.</p>;
   }
 
-  const highestStampsHeld = await campaigns.highestStampsHeld(found.campaign.id);
+  const highestStampsHeld = await campaigns.highestStampsHeld(scopeOf(staff), found.campaign.id);
 
   return (
     <div>

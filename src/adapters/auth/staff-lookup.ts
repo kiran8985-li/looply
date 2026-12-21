@@ -9,7 +9,9 @@ type Row = {
   name: string;
   email: string | null;
   role: StaffMember["role"];
+  organisationId: string;
   venueId: string;
+  organisation: { name: string };
   venue: { slug: string; name: string };
 };
 
@@ -20,6 +22,8 @@ function toStaff(row: Row): StaffMember {
     name: row.name,
     email: row.email,
     role: row.role,
+    organisationId: row.organisationId,
+    organisationName: row.organisation.name,
     venueId: row.venueId,
     venueSlug: row.venue.slug,
     venueName: row.venue.name,
@@ -27,25 +31,25 @@ function toStaff(row: Row): StaffMember {
 }
 
 export async function staffById(id: string): Promise<StaffMember | null> {
-  const row = await prisma.staff.findUnique({ where: { id }, include: { venue: true } });
+  const row = await prisma.staff.findUnique({ where: { id }, include: { venue: true, organisation: true } });
   return row ? toStaff(row) : null;
 }
 
 export async function staffByAuthUserId(authUserId: string): Promise<StaffMember | null> {
-  const row = await prisma.staff.findUnique({ where: { authUserId }, include: { venue: true } });
+  const row = await prisma.staff.findUnique({ where: { authUserId }, include: { venue: true, organisation: true } });
   return row ? toStaff(row) : null;
 }
 
 export async function staffForVenue(venueSlug: string): Promise<StaffMember[]> {
   const rows = await prisma.staff.findMany({
     where: { venue: { slug: venueSlug } },
-    include: { venue: true },
+    include: { venue: true, organisation: true },
     orderBy: { name: "asc" },
   });
   return rows.map(toStaff);
 }
 
 export async function allStaff(): Promise<StaffMember[]> {
-  const rows = await prisma.staff.findMany({ include: { venue: true }, orderBy: { name: "asc" } });
+  const rows = await prisma.staff.findMany({ include: { venue: true, organisation: true }, orderBy: { name: "asc" } });
   return rows.map(toStaff);
 }

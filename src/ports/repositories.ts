@@ -5,8 +5,29 @@
 
 import type { Campaign, Card, CardStatus, LondonDate, Visit, VisitSource } from "@/domain/types";
 
+/**
+ * Proof that a caller is acting for exactly one tenant.
+ *
+ * Every repository method that reads or writes tenant data takes one. It is not a filter a
+ * caller may remember to apply — it is an argument they cannot leave out, so the type checker
+ * catches the mistake that rule 8 exists to prevent.
+ */
+export type TenantScope = { organisationId: string };
+
+export type Organisation = {
+  id: string;
+  name: string;
+  slug: string;
+  /** Shown on every card view and pass. */
+  disclaimer: string;
+  brandInk: string;
+  brandAccent: string;
+  logoUri: string | null;
+};
+
 export type Venue = {
   id: string;
+  organisationId: string;
   name: string;
   slug: string;
   latitude: number | null;
@@ -15,6 +36,7 @@ export type Venue = {
 
 /** A card with everything a screen or a pass needs, in one read. */
 export type CardView = {
+  organisation: Organisation;
   card: Card;
   /** The card's random token, for the pass QR code and the web card link. Never logged. */
   cardToken: string;
@@ -37,20 +59,37 @@ export type CampaignUpdate = {
 
 export interface CampaignRepository {
   /** The most stamps any card on this campaign holds, so a manager cannot shorten it below that. */
-  highestStampsHeld(campaignId: string): Promise<number>;
-  update(input: CampaignUpdate): Promise<void>;
-  /** The campaign a venue is currently running, by venue slug. */
-  currentForVenue(slug: string): Promise<{ venue: Venue; campaign: Campaign } | null>;
-  byId(campaignId: string): Promise<{ venue: Venue; campaign: Campaign } | null>;
+  highestStampsHeld(scope: TenantScope, campaignId: string): Promise<number>;
+  update(scope: TenantScope, input: CampaignUpdate): Promise<void>;
+  /**
+   * The campaign a venue is currently running, by venue slug. This one is unscoped on purpose:
+   * it serves the customer pages, which have no signed-in tenant — a venue slug is public, like
+   * the sign on the door. It returns no customer data.
+   */
+  currentForVenue(slug: string): Promise<{ organisation: Organisation; venue: Venue; campaign: Campaign } | null>;
 }
 
 export interface CardRepository {
+  /**
+   * Unscoped on purpose: the token IS the authorisation. It is 128 random bits, it reaches only
+   * the customer holding the card, and the page it serves shows that one card.
+   */
   findByToken(token: string): Promise<CardView | null>;
-  findByCardId(cardId: string): Promise<CardView | null>;
-  findByPublicCode(publicCode: string): Promise<CardView | null>;
-  countForCampaign(campaignId: string): Promise<number>;
-  /** The card a customer already holds for a campaign, if any. */
-  findForCustomerMobile(campaignId: string, mobile: string): Promise<CardView | null>;
+  /** Staff-facing: the same lookup, confined to the caller's tenant. */
+  findByTokenInTenant(scope: TenantScope, token: string): Promise<CardView | null>;
+  /** Staff-facing: a card inside the caller's tenant, or null. */
+  findByCardId(scope: TenantScope, cardId: string): Promise<CardView | null>;
+  /**
+   * Platform-internal, and the ONLY unscoped read of a card by id.
+   *
+   * The Wallet catch-up job works through failures across every tenant; it has no signed-in
+   * staff member and so no scope. It is never reachable from a request, and its result is only
+   * ever pushed back to that card's own Wallet pass. Any new caller of this needs the same
+   * justification, written down.
+   */
+  findByCardIdAcrossTenants(cardId: string): Promise<CardView | null>;
+  /** Staff-facing: a printed card code inside the caller's tenant, or null. */
+  findByPublicCode(scope: TenantScope, publicCode: string): Promise<CardView | null>;
 }
 
 export type RegistrationInput = {
@@ -96,8 +135,9 @@ export type ApprovalWrite = {
 
 export interface VisitRepository {
   createPending(input: { cardId: string; source: VisitSource; requestedAt: Date }): Promise<Visit>;
-  byId(visitId: string): Promise<Visit | null>;
-  pendingForVenue(venueSlug: string): Promise<Array<{ visit: Visit; card: CardView }>>;
+  /** Staff-facing: a visit inside the caller's tenant, or null. */
+  byId(scope: TenantScope, visitId: string): Promise<Visit | null>;
+  pending(scope: TenantScope, venueSlug: string): Promise<Array<{ visit: Visit; card: CardView }>>;
   /** Rule 5: the approval and the stamp increment commit together. */
   approve(write: ApprovalWrite): Promise<void>;
   reject(input: { visitId: string; staffId: string; decidedAt: Date; reason: string | null }): Promise<void>;
@@ -169,12 +209,12 @@ export type VisitExportRow = {
 
 /** Reads for the staff dashboard. Separate from the write repositories on purpose. */
 export interface DashboardRepository {
-  exportCustomers(venueSlug: string): Promise<CustomerExportRow[]>;
-  exportVisits(venueSlug: string): Promise<VisitExportRow[]>;
-  todayTotals(venueSlug: string, londonDate: LondonDate): Promise<TodayTotals>;
-  activity(venueSlug: string, limit: number): Promise<ActivityEntry[]>;
+  exportCustomers(scope: TenantScope, venueSlug: string): Promise<CustomerExportRow[]>;
+  exportVisits(scope: TenantScope, venueSlug: string): Promise<VisitExportRow[]>;
+  todayTotals(scope: TenantScope, venueSlug: string, londonDate: LondonDate): Promise<TodayTotals>;
+  activity(scope: TenantScope, venueSlug: string, limit: number): Promise<ActivityEntry[]>;
   /** Search by name, mobile or card code. An empty query lists the most recent. */
-  searchCustomers(venueSlug: string, query: string, limit: number): Promise<CustomerSummary[]>;
+  searchCustomers(scope: TenantScope, venueSlug: string, query: string, limit: number): Promise<CustomerSummary[]>;
 }
 
 export type AuditEntry = {

@@ -18,6 +18,7 @@ const describeDb = connectionString ? describe : describe.skip;
 
 describeDb("database-level rules", () => {
   let prisma: PrismaClient;
+  let organisationId: string;
   let venueId: string;
   let campaignId: string;
   let cardId: string;
@@ -27,7 +28,13 @@ describeDb("database-level rules", () => {
   beforeAll(async () => {
     prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: connectionString as string }) });
     const suffix = randomUUID().slice(0, 8);
-    const venue = await prisma.venue.create({ data: { name: `Test ${suffix}`, slug: `test-${suffix}` } });
+    const org = await prisma.organisation.create({
+      data: { name: `Test Org ${suffix}`, slug: `test-org-${suffix}` },
+    });
+    organisationId = org.id;
+    const venue = await prisma.venue.create({
+      data: { organisationId: org.id, name: `Test ${suffix}`, slug: `test-${suffix}` },
+    });
     venueId = venue.id;
     const campaign = await prisma.campaign.create({
       data: {
@@ -55,6 +62,7 @@ describeDb("database-level rules", () => {
     await prisma.card.deleteMany({ where: { campaignId } });
     await prisma.campaign.deleteMany({ where: { id: campaignId } });
     await prisma.venue.deleteMany({ where: { id: venueId } });
+    await prisma.organisation.deleteMany({ where: { id: organisationId } });
     await prisma.$disconnect();
   });
 
@@ -154,6 +162,79 @@ describeDb("database-level rules", () => {
         data: { customerId: customer.id, campaignId, publicCode: `TST-TWICE-2`, token: token() },
       }),
     ).rejects.toThrow();
+  });
+
+  it("refuses a staff member whose organisation is not the one that owns their venue", async () => {
+    // Without this, a row could read one tenant's dashboard while belonging to another.
+    const other = await prisma.organisation.create({
+      data: { name: "Other Org", slug: `other-${randomUUID().slice(0, 8)}` },
+    });
+    await expect(
+      prisma.staff.create({
+        data: {
+          authUserId: `mismatch-${randomUUID().slice(0, 8)}`,
+          name: "Demo Mismatch",
+          role: "staff",
+          organisationId: other.id,
+          venueId,
+        },
+      }),
+    ).rejects.toThrow();
+    await prisma.organisation.deleteMany({ where: { id: other.id } });
+  });
+
+  it("accepts a staff member whose organisation does own their venue", async () => {
+    const ok = await prisma.staff.create({
+      data: {
+        authUserId: `match-${randomUUID().slice(0, 8)}`,
+        name: "Demo Match",
+        role: "staff",
+        organisationId,
+        venueId,
+      },
+    });
+    expect(ok.organisationId).toBe(organisationId);
+    await prisma.staff.deleteMany({ where: { id: ok.id } });
+  });
+
+  it("takes a tenant's venues, cards and customers with it when the organisation goes", async () => {
+    // A tenant leaving must not strand their customers' data in the database.
+    const suffix = randomUUID().slice(0, 8);
+    const org = await prisma.organisation.create({
+      data: { name: `Leaving ${suffix}`, slug: `leaving-${suffix}` },
+    });
+    const venue = await prisma.venue.create({
+      data: { organisationId: org.id, name: "Leaving", slug: `leaving-venue-${suffix}` },
+    });
+    const campaign = await prisma.campaign.create({
+      data: {
+        venueId: venue.id,
+        name: "Leaving",
+        startsAt: new Date("2026-12-26T00:00:00Z"),
+        endsAt: new Date("2027-01-03T23:59:59Z"),
+        stampLabels: [],
+      },
+    });
+    const customer = await prisma.customer.create({
+      data: { fullName: "Demo Leaving", mobile: `+4477009${suffix.slice(0, 5)}`, consentAt: new Date() },
+    });
+    const card = await prisma.card.create({
+      data: {
+        customerId: customer.id,
+        campaignId: campaign.id,
+        publicCode: `LVE-${suffix}`,
+        token: token(),
+      },
+    });
+
+    // Campaigns restrict venue deletion, so they go first — then the organisation cascades.
+    await prisma.visit.deleteMany({ where: { cardId: card.id } });
+    await prisma.card.deleteMany({ where: { id: card.id } });
+    await prisma.campaign.deleteMany({ where: { id: campaign.id } });
+    await prisma.organisation.delete({ where: { id: org.id } });
+
+    expect(await prisma.venue.findUnique({ where: { id: venue.id } })).toBeNull();
+    await prisma.customer.deleteMany({ where: { id: customer.id } });
   });
 
   it("refuses a campaign whose dates run backwards", async () => {

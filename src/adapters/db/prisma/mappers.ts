@@ -1,7 +1,7 @@
 /** Translation between Prisma rows and domain types. Kept in one place for easy swapping. */
 
 import type { Campaign, Card, Visit } from "@/domain/types";
-import type { Venue } from "@/ports/repositories";
+import type { Organisation, Venue } from "@/ports/repositories";
 
 type CampaignRow = {
   id: string;
@@ -23,8 +23,29 @@ export function toCampaign(row: CampaignRow): Campaign {
   };
 }
 
+export function toOrganisation(row: {
+  id: string;
+  name: string;
+  slug: string;
+  disclaimer: string;
+  brandInk: string;
+  brandAccent: string;
+  logoUri: string | null;
+}): Organisation {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    disclaimer: row.disclaimer,
+    brandInk: row.brandInk,
+    brandAccent: row.brandAccent,
+    logoUri: row.logoUri,
+  };
+}
+
 export function toVenue(row: {
   id: string;
+  organisationId: string;
   name: string;
   slug: string;
   latitude: unknown;
@@ -32,6 +53,7 @@ export function toVenue(row: {
 }): Venue {
   return {
     id: row.id,
+    organisationId: row.organisationId,
     name: row.name,
     slug: row.slug,
     latitude: row.latitude === null || row.latitude === undefined ? null : Number(row.latitude),

@@ -6,6 +6,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getContainer } from "@/config/container";
+import { scopeOf } from "@/ports/auth";
 import { exportFilename, toCsv } from "@/domain/services/export-csv";
 import { formatLondon } from "@/domain/london";
 
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
   let rowCount: number;
 
   if (what.data === "customers") {
-    const rows = await dashboard.exportCustomers(staff.venueSlug);
+    const rows = await dashboard.exportCustomers(scopeOf(staff), staff.venueSlug);
     rowCount = rows.length;
     csv = toCsv(
       ["Card code", "Name", "Mobile", "Stamps", "Status", "Registered", "Consented", "Last stamp"],
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
       ]),
     );
   } else {
-    const rows = await dashboard.exportVisits(staff.venueSlug);
+    const rows = await dashboard.exportVisits(scopeOf(staff), staff.venueSlug);
     rowCount = rows.length;
     csv = toCsv(
       ["Card code", "Name", "Source", "Status", "Requested", "Decided", "London date", "Staff", "ID checked", "Reason"],

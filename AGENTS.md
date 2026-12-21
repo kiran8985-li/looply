@@ -1,36 +1,49 @@
-# AGENTS.md — Looply digital loyalty card for MERKUR (same rules as CLAUDE.md, for Codex)
+# AGENTS.md — Looply, a digital loyalty card platform (same rules as CLAUDE.md, for Codex)
 
-This file tells the coding agent (Codex or Claude Code) how to work on this project. Read it fully before every task. Keep it identical to CLAUDE.md apart from these first lines.
+This file tells the coding agent (Codex or Claude Code) how to work on this project. Read it fully
+before every task. Keep it identical to CLAUDE.md apart from these first lines.
 
 ## 1. What we are building
 
-Looply is a **standalone** web platform that replaces MERKUR Slots Welling's paper "Festive" stamp
-card with a digital loyalty card in Apple Wallet and Google Wallet.
+Looply is a **multi-tenant SaaS platform**. Any venue — a bar, a café, an arcade, a gaming venue —
+signs up, runs a stamp-card campaign, and their customers carry the card in Apple Wallet, Google
+Wallet or as a web page.
 
-- Customers register by tapping an NFC tag (or scanning a QR code) in the venue. They do not install any app.
+- Customers register by tapping an NFC tag (or scanning a QR code) in the venue. They install no app.
 - On each return visit they check in, and **staff approve the visit** before a stamp is added.
-- The card has **6 stamps**. The campaign runs **26 December 2026 – 3 January 2027**.
+- A campaign sets its own stamp count, dates and labels.
 - Staff use a web dashboard on a tablet.
 
-### Hard scope boundaries (never cross these)
+MERKUR Slots Welling is the **worked example** the platform was designed around, and it is the seed
+data. It is not a hard-coded customer: nothing in the code may assume that venue, that campaign or
+that industry.
 
-We do NOT build, integrate with or touch:
+### Hard boundaries (never cross these)
 
-- Cash Match tickets, cashout tickets or ticket printing
-- Ticket scanning, payments or any money movement
-- Gaming machines or the existing casino management software
+The card is a **visit record**. Looply does not build, integrate with or touch:
 
-The card is a **visit record only**. Every card view and pass must show:
+- Payments, money movement, or anything redeemable for cash or credit
+- A tenant's till, gaming machines or back-office systems
+
+Each tenant sets its own disclaimer text. The default, and the **mandatory** text for any tenant in
+a gambling or betting venue, is:
 `Visit record only. Not a redeemable ticket.`
 
-Age (18+) and self-exclusion checks are done by staff checking ID at the door. The app does not
-implement them. An optional "ID checked" tick on the approval screen records who checked and when.
+That default is deliberately conservative: loyalty schemes in gambling venues attract regulatory
+attention around incentivising play, and a card that records visits and issues nothing is the safe
+shape. Do not add a redeemable-reward feature for such a tenant without the owner's explicit
+decision, recorded in `docs/decisions.md`.
+
+Age (18+) and self-exclusion checks are the venue's own process, done by staff at the door. The app
+does not implement them. An optional "ID checked" tick on the approval screen records who checked
+and when.
 
 ## 2. Roles
 
 - **Claude (developer):** writes code, tests, migrations and docs, in small reviewable changes.
-- **Owner (reviewer):** reviews every change, tests on real phones, owns all accounts, certificates,
-  keys and passwords. Claude never asks for or handles a password, private key or certificate content.
+- **Owner (reviewer):** the product owner. Reviews every change, tests on real phones, owns all
+  accounts, certificates, keys and passwords. Claude never asks for or handles a password, private
+  key or certificate content, and never asks for one to be pasted into a chat.
 
 ## 3. Technology (current choices, NOT mandatory)
 
@@ -124,19 +137,24 @@ docs/decisions.md       # architecture decision log
 
 ## 5. Data model
 
+Every row that belongs to a tenant reaches its `organisation` through `venue`. Nothing customer-
+facing may be read without a tenant in scope — see rule 8.
+
 | Table | Key columns |
 | --- | --- |
-| `venues` | id, name, slug (`welling`), latitude, longitude |
+| `organisations` | id, name, slug, disclaimer, brand colours, created_at — one per paying customer |
+| `venues` | id, organisation_id, name, slug, latitude, longitude |
 | `campaigns` | id, venue_id, name, starts_at, ends_at, stamp_count (6), stamp_labels (json) |
 | `customers` | id, full_name, mobile, consent_at, created_at |
 | `cards` | id, customer_id, campaign_id, public_code (e.g. `WEL-0001`), token (random 128-bit, unique), status (active / completed / expired), stamps, updated_at |
 | `visits` | id, card_id, source (nfc / qr / staff_scan), status (pending / approved / rejected / voided), requested_at, decided_at, staff_id, id_checked, reason |
-| `staff` | id, auth_user_id, name, role (staff / manager), venue_id |
+| `staff` | id, auth_user_id, name, email, role (staff / manager), organisation_id, venue_id |
 | `apple_devices` | device_library_id, push_token, card_id (unique pair device + card) |
 | `audit_log` | id, staff_id, action, target_type, target_id, details (json), at |
 
-Festive stamp labels, in order: `£5 Cash Match`, `Stamp only`, `£5 Cash Match`, `Stamp only`,
-`£10 Cash Match`, `£20 Cash Match`. These are **display text only**; the app issues nothing.
+Campaign stamp labels are **display text only**; the app issues nothing. The seeded MERKUR example
+uses `£5 Cash Match`, `Stamp only`, `£5 Cash Match`, `Stamp only`, `£10 Cash Match`, `£20 Cash Match`
+— an illustration of a tenant's own wording, not a feature of the platform.
 
 ## 6. Business rules (must be enforced in the domain AND the database)
 
@@ -148,15 +166,26 @@ Festive stamp labels, in order: `£5 Cash Match`, `Stamp only`, `£5 Cash Match`
 5. Approval and the stamp increment happen in **one transaction**, so double taps cannot add two stamps.
 6. Voiding a stamp is manager-only, needs a reason, and is written to `audit_log`.
 7. Every approve, reject, void and settings change is written to `audit_log` with the staff id.
+8. **No tenant ever sees another tenant's data.** Every read and write of customer, card, visit or
+   campaign data is scoped to one organisation, enforced in the repository layer rather than
+   remembered at each call site. A missing scope is not a bug to fix later; it is the one failure
+   that ends the product. Every repository that touches tenant data gets a test that tries to read
+   across tenants and fails.
 
-Open decisions (ask the owner, do not assume): whether registration counts as visit 1; registration
-fields beyond name + mobile; data retention period.
+Open decisions (ask the owner, do not assume): registration fields beyond name + mobile; data
+retention, which as a processor is now per tenant; whether Google Wallet runs on one issuer account
+for every tenant or each tenant brings their own.
+
+Settled: registration counts as visit 1, as a pending visit that still needs staff approval
+(20 Dec 2026).
 
 ## 7. Wallet integration notes
 
 Verify every detail below against Apple's and Google's current developer docs before implementing.
 
 ### Google Wallet (Loyalty card)
+- The issuer model is undecided: one Looply issuer for every tenant, or one per tenant. Keep the
+  adapter issuer-agnostic — the issuer id is a parameter, never a constant.
 - One `LoyaltyClass` per campaign; one `LoyaltyObject` per card (`<issuerId>.<cardId>`).
 - Object holds: account name, card code, stamps as "n / 6", visit list (text modules), QR barcode =
   card token, valid time interval = campaign dates.
@@ -236,16 +265,23 @@ pnpm prisma db seed      # demo venue, campaign, staff and fictional customers
 - Do not change the scope boundaries in section 1 or the rules in section 6 without the owner's approval.
 - If something is unclear, ask the owner rather than guessing.
 
-### Build plan
+### Where the build has got to
 
-| Day | Build | Owner tests |
-| --- | --- | --- |
-| 1 | Setup, schema + migrations, domain rules + tests, registration page, web card | Register test customers, check rules |
-| 2 | Staff login + roles, Today screen, approve/reject, QR scan, Customers, Activity | Approve/reject on a tablet |
-| 3 | Google Wallet class/object, save link, updates | Add pass on Android (demo mode) |
-| 4 | Apple pass, strip images, web service, APNs push (behind the feature flag, mocked tests) | Review code; add pass on iPhone once the Apple account is paid |
-| 5 | Deploy to Vercel, Campaign + Export screens, e2e tests, fixes | Full journey on real phones |
-| 6 | Fixes from trial | Program NFC tags, QR codes, staff trial at Welling |
+Built: the schema and stamp rules; registration and the web card; the staff dashboard (sign-in,
+Today, approve/reject, scan, Customers, Activity, Campaign, Export); Google Wallet with retry and
+catch-up. Apple Wallet is written up but deferred by the owner, with its table and variable names
+kept in place.
+
+Next, in order:
+
+1. **Tenancy.** The `organisations` layer, isolation enforced in the repositories, and tests that
+   try to cross between tenants.
+2. **Branding per tenant.** Name, logo, colours and disclaimer come from the organisation. No
+   tenant's name appears in the code.
+3. **Onboarding.** A venue signs itself up: organisation, venue, campaign, staff accounts, tags.
+4. **Running it.** Staff accounts screen, a health check that reports configuration without
+   printing a secret, and a schedule for `pnpm wallet:retry`.
+5. **Commercial.** Billing, custom domains, the Google Wallet issuer decision.
 
 ### Definition of done
 - Works on iPhone Safari and Android Chrome, and on a tablet for the dashboard.

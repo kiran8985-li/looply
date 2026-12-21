@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
+import { scopeOf } from "@/ports/auth";
 import { formatLondon } from "@/domain/london";
 import { VoidButton } from "./VoidButton";
 
@@ -17,7 +18,7 @@ export default async function ActivityPage() {
   const staff = await auth.currentStaff();
   if (!staff) redirect("/sign-in");
 
-  const entries = await dashboard.activity(staff.venueSlug, 100);
+  const entries = await dashboard.activity(scopeOf(staff), staff.venueSlug, 100);
 
   return (
     <div>

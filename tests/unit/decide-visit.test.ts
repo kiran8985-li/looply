@@ -19,9 +19,20 @@ const staff: StaffMember = {
   name: "Demo Sam",
   email: null,
   role: "staff",
+  organisationId: "org-1",
+  organisationName: "Demo Leisure",
   venueId: "venue-1",
   venueSlug: "welling",
   venueName: "Welling",
+};
+
+/** A staff member at a different business entirely. */
+const otherTenantStaff: StaffMember = {
+  ...staff,
+  id: "staff-9",
+  organisationId: "org-9",
+  organisationName: "Someone Else Ltd",
+  venueId: "venue-9",
 };
 
 const manager: StaffMember = { ...staff, id: "staff-2", name: "Demo Morgan", role: "manager" };
@@ -38,7 +49,23 @@ function cardView(over: Partial<CardView> = {}): CardView {
       stampCount: 6,
       stampLabels: ["a", "b", "c", "d", "e", "f"],
     },
-    venue: { id: "venue-1", name: "Welling", slug: "welling", latitude: null, longitude: null },
+    organisation: {
+      id: "org-1",
+      name: "Demo Leisure",
+      slug: "demo-co",
+      disclaimer: "Visit record only. Not a redeemable ticket.",
+      brandInk: "#1c2a4a",
+      brandAccent: "#f5b000",
+      logoUri: null,
+    },
+    venue: {
+      id: "venue-1",
+      organisationId: "org-1",
+      name: "Welling",
+      slug: "welling",
+      latitude: null,
+      longitude: null,
+    },
     customer: { id: "customer-1", fullName: "Demo Alex" },
     visits: [],
     approvedDates: [],
@@ -72,13 +99,25 @@ function fakeDeps(over: { view?: CardView | null; visitStatus?: "pending" | "app
     deps: {
       cards: {
         findByToken: async (token: string) => (token === "good-token" ? view : null),
-        findByCardId: async () => view,
-        findByPublicCode: async (code: string) => (code === "WEL-0001" ? view : null),
-        countForCampaign: async () => 1,
-        findForCustomerMobile: async () => null,
+        // These fakes enforce the scope exactly as the database does: a caller from another
+        // organisation gets nothing, however valid the id or token they hold.
+        findByTokenInTenant: async (scope: { organisationId: string }, token: string) =>
+          token === "good-token" && view && scope.organisationId === view.venue.organisationId
+            ? view
+            : null,
+        findByCardId: async (scope: { organisationId: string }) =>
+          view && scope.organisationId === view.venue.organisationId ? view : null,
+        findByCardIdAcrossTenants: async () => view,
+        findByPublicCode: async (scope: { organisationId: string }, code: string) =>
+          code === "WEL-0001" && view && scope.organisationId === view.venue.organisationId
+            ? view
+            : null,
       },
       visits: {
-        byId: async (visitId: string) => ({
+        byId: async (scope: { organisationId: string }, visitId: string) =>
+          view && scope.organisationId !== view.venue.organisationId
+            ? null
+            : ({
           id: visitId,
           cardId: "card-1",
           source: "nfc" as const,
@@ -91,7 +130,7 @@ function fakeDeps(over: { view?: CardView | null; visitStatus?: "pending" | "app
           reason: null,
         }),
         createPending,
-        pendingForVenue: async () => [],
+        pending: async () => [],
         approve,
         reject,
         voidStamp: voidWrite,
@@ -117,6 +156,61 @@ function fakeDeps(over: { view?: CardView | null; visitStatus?: "pending" | "app
   };
 }
 
+describe("tenant isolation (rule 8)", () => {
+  it("will not let one business approve another business's check-in", async () => {
+    const f = fakeDeps();
+    const outcome = await approveVisit(f.deps, {
+      visitId: "visit-1",
+      staff: otherTenantStaff,
+      idChecked: false,
+    });
+    expect(outcome).toMatchObject({ ok: false, code: "visit_not_found" });
+    expect(f.approve).not.toHaveBeenCalled();
+    expect(f.record).not.toHaveBeenCalled();
+  });
+
+  it("will not let one business scan another business's card token", async () => {
+    const f = fakeDeps();
+    const outcome = await scanAndApprove(f.deps, {
+      code: "good-token",
+      staff: otherTenantStaff,
+      idChecked: false,
+    });
+    expect(outcome).toMatchObject({ ok: false, code: "visit_not_found" });
+    expect(f.createPending).not.toHaveBeenCalled();
+    expect(f.approve).not.toHaveBeenCalled();
+  });
+
+  it("will not let one business reject another business's check-in", async () => {
+    const f = fakeDeps();
+    const outcome = await rejectVisit(f.deps, {
+      visitId: "visit-1",
+      staff: otherTenantStaff,
+      reason: null,
+    });
+    expect(outcome.ok).toBe(false);
+    expect(f.reject).not.toHaveBeenCalled();
+  });
+
+  it("will not let a manager void another business's stamp", async () => {
+    const f = fakeDeps({ visitStatus: "approved" });
+    const outcome = await voidStamp(f.deps, {
+      visitId: "visit-1",
+      staff: { ...otherTenantStaff, role: "manager" },
+      reason: "Not mine to void",
+    });
+    expect(outcome.ok).toBe(false);
+    expect(f.voidWrite).not.toHaveBeenCalled();
+  });
+
+  it("still works normally inside the right tenant", async () => {
+    const f = fakeDeps();
+    await expect(
+      approveVisit(f.deps, { visitId: "visit-1", staff, idChecked: false }),
+    ).resolves.toMatchObject({ ok: true });
+  });
+});
+
 describe("approveVisit", () => {
   it("writes the stamp, the London date and an audit entry", async () => {
     const f = fakeDeps();
@@ -139,7 +233,16 @@ describe("approveVisit", () => {
 
   it("refuses a card from another venue", async () => {
     const f = fakeDeps({
-      view: cardView({ venue: { id: "venue-9", name: "Other", slug: "other", latitude: null, longitude: null } }),
+      view: cardView({
+        venue: {
+          id: "venue-9",
+          organisationId: "org-1",
+          name: "Other",
+          slug: "other",
+          latitude: null,
+          longitude: null,
+        },
+      }),
     });
     const outcome = await approveVisit(f.deps, { visitId: "visit-1", staff, idChecked: false });
     expect(outcome).toMatchObject({ ok: false, code: "wrong_venue" });
@@ -307,7 +410,7 @@ describe("retryFailedWalletPushes", () => {
     const recordFailure = vi.fn(async () => undefined);
     const view = opts.view === undefined ? cardView({ approvedDates: ["2026-12-27"] }) : opts.view;
     const deps = {
-      cards: { findByCardId: async () => view } as unknown as import("@/ports/repositories").CardRepository,
+      cards: { findByCardIdAcrossTenants: async () => view } as unknown as import("@/ports/repositories").CardRepository,
       wallets: [wallet],
       walletSync: {
         recordFailure,

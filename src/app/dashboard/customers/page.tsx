@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
+import { scopeOf } from "@/ports/auth";
 import { formatLondon } from "@/domain/london";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export default async function CustomersPage({
   if (!staff) redirect("/sign-in");
 
   const query = (q ?? "").slice(0, 80);
-  const customers = await dashboard.searchCustomers(staff.venueSlug, query, 50);
+  const customers = await dashboard.searchCustomers(scopeOf(staff), staff.venueSlug, query, 50);
 
   return (
     <div>

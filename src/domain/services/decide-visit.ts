@@ -11,6 +11,7 @@
 import { evaluateApproval, evaluateVoid, type RefusalCode } from "../stamp-rules";
 import type { VisitSource } from "../types";
 import type { Clock } from "@/ports/clock";
+import { scopeOf } from "@/ports/auth";
 import type { StaffMember } from "@/ports/auth";
 import type {
   AuditLogRepository,
@@ -40,11 +41,15 @@ export type DecisionOutcome =
 
 async function loadVisitAndCard(
   deps: DecideDeps,
+  staff: StaffMember,
   visitId: string,
 ): Promise<{ visit: NonNullable<Awaited<ReturnType<VisitRepository["byId"]>>>; view: CardView } | null> {
-  const visit = await deps.visits.byId(visitId);
+  // Both reads are scoped to the staff member's tenant, so a visit id from another organisation
+  // simply does not exist as far as this caller is concerned.
+  const scope = scopeOf(staff);
+  const visit = await deps.visits.byId(scope, visitId);
   if (!visit) return null;
-  const view = await deps.cards.findByCardId(visit.cardId);
+  const view = await deps.cards.findByCardId(scope, visit.cardId);
   return view ? { visit, view } : null;
 }
 
@@ -52,7 +57,7 @@ export async function approveVisit(
   deps: DecideDeps,
   input: { visitId: string; staff: StaffMember; idChecked: boolean },
 ): Promise<DecisionOutcome> {
-  const found = await loadVisitAndCard(deps, input.visitId);
+  const found = await loadVisitAndCard(deps, input.staff, input.visitId);
   if (!found) return { ok: false, code: "visit_not_found", message: "That check-in no longer exists." };
 
   const { visit, view } = found;
@@ -119,7 +124,7 @@ export async function rejectVisit(
   deps: DecideDeps,
   input: { visitId: string; staff: StaffMember; reason: string | null },
 ): Promise<{ ok: boolean; message: string }> {
-  const found = await loadVisitAndCard(deps, input.visitId);
+  const found = await loadVisitAndCard(deps, input.staff, input.visitId);
   if (!found) return { ok: false, message: "That check-in no longer exists." };
   if (found.view.venue.id !== input.staff.venueId) {
     return { ok: false, message: "That card belongs to another venue." };
@@ -156,9 +161,12 @@ export async function scanAndApprove(
   input: { code: string; staff: StaffMember; idChecked: boolean; source?: VisitSource },
 ): Promise<DecisionOutcome> {
   const trimmed = input.code.trim();
+  // Both lookups are inside the staff member's tenant. A token belonging to another
+  // organisation's customer finds nothing here, even though the token itself is valid.
+  const scope = scopeOf(input.staff);
   const view =
-    (await deps.cards.findByToken(trimmed)) ??
-    (await deps.cards.findByPublicCode(trimmed.toUpperCase()));
+    (await deps.cards.findByTokenInTenant(scope, trimmed)) ??
+    (await deps.cards.findByPublicCode(scope, trimmed.toUpperCase()));
   if (!view) {
     return { ok: false, code: "visit_not_found", message: "No card matches that code." };
   }
@@ -193,7 +201,7 @@ export async function voidStamp(
   deps: DecideDeps,
   input: { visitId: string; staff: StaffMember; reason: string },
 ): Promise<{ ok: boolean; message: string }> {
-  const found = await loadVisitAndCard(deps, input.visitId);
+  const found = await loadVisitAndCard(deps, input.staff, input.visitId);
   if (!found) return { ok: false, message: "That visit no longer exists." };
   if (found.view.venue.id !== input.staff.venueId) {
     return { ok: false, message: "That card belongs to another venue." };

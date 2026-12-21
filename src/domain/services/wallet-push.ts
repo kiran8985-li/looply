@@ -105,7 +105,9 @@ export async function retryFailedWalletPushes(
 
   for (const item of pending) {
     const wallet = deps.wallets.find((w) => w.kind === item.wallet);
-    const view = await deps.cards.findByCardId(item.cardId);
+    // No signed-in staff member here, so no tenant scope: this job spans every tenant by
+    // design, and only ever pushes a card's own state back to that card's own pass.
+    const view = await deps.cards.findByCardIdAcrossTenants(item.cardId);
     if (!view) {
       // The card is gone; there is nothing left to bring up to date.
       await deps.walletSync.clear(item.cardId, item.wallet);

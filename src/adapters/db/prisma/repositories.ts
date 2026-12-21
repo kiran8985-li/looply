@@ -14,6 +14,7 @@ import type {
   CampaignUpdate,
   CardRepository,
   CustomerExportRow,
+  TenantScope,
   VisitExportRow,
   CardView,
   RegistrationInput,
@@ -26,13 +27,21 @@ import type {
   TodayTotals,
 } from "@/ports/repositories";
 import { prisma } from "./client";
-import { toCampaign, toCard, toVenue, toVisit } from "./mappers";
+import { toCampaign, toCard, toOrganisation, toVenue, toVisit } from "./mappers";
 
 const cardInclude = {
   customer: true,
-  campaign: { include: { venue: true } },
+  campaign: { include: { venue: { include: { organisation: true } } } },
   visits: { orderBy: { requestedAt: "asc" } },
 } as const;
+
+/**
+ * The Prisma `where` that confines a card (and anything reached through it) to one tenant.
+ * Every staff-facing query starts from this, so the scope cannot be forgotten.
+ */
+function cardsInTenant(scope: TenantScope) {
+  return { campaign: { venue: { organisationId: scope.organisationId } } };
+}
 
 type CardRow = {
   id: string;
@@ -41,13 +50,16 @@ type CardRow = {
   status: CardView["card"]["status"];
   stamps: number;
   customer: { id: string; fullName: string };
-  campaign: Parameters<typeof toCampaign>[0] & { venue: Parameters<typeof toVenue>[0] };
+  campaign: Parameters<typeof toCampaign>[0] & {
+    venue: Parameters<typeof toVenue>[0] & { organisation: Parameters<typeof toOrganisation>[0] };
+  };
   visits: Parameters<typeof toVisit>[0][];
 };
 
 function toCardView(row: CardRow): CardView {
   const visits = row.visits.map(toVisit);
   return {
+    organisation: toOrganisation(row.campaign.venue.organisation),
     card: toCard(row),
     cardToken: row.token,
     campaign: toCampaign(row.campaign),
@@ -64,25 +76,31 @@ export class PrismaCampaignRepository implements CampaignRepository {
   async currentForVenue(slug: string) {
     const venue = await prisma.venue.findUnique({
       where: { slug },
-      include: { campaigns: { orderBy: { startsAt: "desc" }, take: 1 } },
+      include: { organisation: true, campaigns: { orderBy: { startsAt: "desc" }, take: 1 } },
     });
     const campaign = venue?.campaigns[0];
     if (!venue || !campaign) return null;
-    return { venue: toVenue(venue), campaign: toCampaign(campaign) };
+    return {
+      organisation: toOrganisation(venue.organisation),
+      venue: toVenue(venue),
+      campaign: toCampaign(campaign),
+    };
   }
 
-  async highestStampsHeld(campaignId: string): Promise<number> {
+  async highestStampsHeld(scope: TenantScope, campaignId: string): Promise<number> {
     const top = await prisma.card.findFirst({
-      where: { campaignId },
+      where: { campaignId, ...cardsInTenant(scope) },
       orderBy: { stamps: "desc" },
       select: { stamps: true },
     });
     return top?.stamps ?? 0;
   }
 
-  async update(input: CampaignUpdate): Promise<void> {
-    await prisma.campaign.update({
-      where: { id: input.campaignId },
+  async update(scope: TenantScope, input: CampaignUpdate): Promise<void> {
+    // updateMany, not update: a campaign outside the caller's tenant matches nothing and the
+    // write is a no-op rather than a cross-tenant edit.
+    const updated = await prisma.campaign.updateMany({
+      where: { id: input.campaignId, venue: { organisationId: scope.organisationId } },
       data: {
         name: input.name,
         startsAt: input.startsAt,
@@ -91,15 +109,9 @@ export class PrismaCampaignRepository implements CampaignRepository {
         stampLabels: input.stampLabels,
       },
     });
-  }
-
-  async byId(campaignId: string) {
-    const campaign = await prisma.campaign.findUnique({
-      where: { id: campaignId },
-      include: { venue: true },
-    });
-    if (!campaign) return null;
-    return { venue: toVenue(campaign.venue), campaign: toCampaign(campaign) };
+    if (updated.count !== 1) {
+      throw new Error("That campaign does not belong to this organisation.");
+    }
   }
 }
 
@@ -109,23 +121,33 @@ export class PrismaCardRepository implements CardRepository {
     return row ? toCardView(row as unknown as CardRow) : null;
   }
 
-  async findByCardId(cardId: string): Promise<CardView | null> {
+  async findByTokenInTenant(scope: TenantScope, token: string): Promise<CardView | null> {
+    const row = await prisma.card.findFirst({
+      where: { token, ...cardsInTenant(scope) },
+      include: cardInclude,
+    });
+    return row ? toCardView(row as unknown as CardRow) : null;
+  }
+
+  async findByCardId(scope: TenantScope, cardId: string): Promise<CardView | null> {
+    // findFirst with the tenant in the where, not findUnique by id: an id from another tenant
+    // simply does not match.
+    const row = await prisma.card.findFirst({
+      where: { id: cardId, ...cardsInTenant(scope) },
+      include: cardInclude,
+    });
+    return row ? toCardView(row as unknown as CardRow) : null;
+  }
+
+  /** Platform-internal: see the port. Deliberately has no tenant filter. */
+  async findByCardIdAcrossTenants(cardId: string): Promise<CardView | null> {
     const row = await prisma.card.findUnique({ where: { id: cardId }, include: cardInclude });
     return row ? toCardView(row as unknown as CardRow) : null;
   }
 
-  async findByPublicCode(publicCode: string): Promise<CardView | null> {
-    const row = await prisma.card.findUnique({ where: { publicCode }, include: cardInclude });
-    return row ? toCardView(row as unknown as CardRow) : null;
-  }
-
-  async countForCampaign(campaignId: string): Promise<number> {
-    return prisma.card.count({ where: { campaignId } });
-  }
-
-  async findForCustomerMobile(campaignId: string, mobile: string): Promise<CardView | null> {
+  async findByPublicCode(scope: TenantScope, publicCode: string): Promise<CardView | null> {
     const row = await prisma.card.findFirst({
-      where: { campaignId, customer: { mobile } },
+      where: { publicCode, ...cardsInTenant(scope) },
       include: cardInclude,
     });
     return row ? toCardView(row as unknown as CardRow) : null;
@@ -194,14 +216,19 @@ export class PrismaVisitRepository implements VisitRepository {
     return toVisit(row);
   }
 
-  async byId(visitId: string): Promise<Visit | null> {
-    const row = await prisma.visit.findUnique({ where: { id: visitId } });
+  async byId(scope: TenantScope, visitId: string): Promise<Visit | null> {
+    const row = await prisma.visit.findFirst({
+      where: { id: visitId, card: cardsInTenant(scope) },
+    });
     return row ? toVisit(row) : null;
   }
 
-  async pendingForVenue(venueSlug: string) {
+  async pending(scope: TenantScope, venueSlug: string) {
     const rows = await prisma.visit.findMany({
-      where: { status: "pending", card: { campaign: { venue: { slug: venueSlug } } } },
+      where: {
+        status: "pending",
+        card: { campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } } },
+      },
       orderBy: { requestedAt: "asc" },
       include: { card: { include: cardInclude } },
     });
@@ -279,9 +306,9 @@ export class PrismaVisitRepository implements VisitRepository {
 }
 
 export class PrismaDashboardRepository implements DashboardRepository {
-  async exportCustomers(venueSlug: string): Promise<CustomerExportRow[]> {
+  async exportCustomers(scope: TenantScope, venueSlug: string): Promise<CustomerExportRow[]> {
     const rows = await prisma.card.findMany({
-      where: { campaign: { venue: { slug: venueSlug } } },
+      where: { campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } } },
       orderBy: { publicCode: "asc" },
       include: {
         customer: true,
@@ -300,9 +327,11 @@ export class PrismaDashboardRepository implements DashboardRepository {
     }));
   }
 
-  async exportVisits(venueSlug: string): Promise<VisitExportRow[]> {
+  async exportVisits(scope: TenantScope, venueSlug: string): Promise<VisitExportRow[]> {
     const rows = await prisma.visit.findMany({
-      where: { card: { campaign: { venue: { slug: venueSlug } } } },
+      where: {
+        card: { campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } } },
+      },
       orderBy: { requestedAt: "asc" },
       include: { staff: true, card: { include: { customer: true } } },
     });
@@ -320,8 +349,14 @@ export class PrismaDashboardRepository implements DashboardRepository {
     }));
   }
 
-  async todayTotals(venueSlug: string, londonDate: LondonDate): Promise<TodayTotals> {
-    const atVenue = { campaign: { venue: { slug: venueSlug } } };
+  async todayTotals(
+    scope: TenantScope,
+    venueSlug: string,
+    londonDate: LondonDate,
+  ): Promise<TodayTotals> {
+    const atVenue = {
+      campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } },
+    };
     const day = new Date(`${londonDate}T00:00:00Z`);
 
     const [registeredCustomers, visitsToday, pendingVerifications, completedCards] =
@@ -335,9 +370,11 @@ export class PrismaDashboardRepository implements DashboardRepository {
     return { registeredCustomers, visitsToday, pendingVerifications, completedCards };
   }
 
-  async activity(venueSlug: string, limit: number): Promise<ActivityEntry[]> {
+  async activity(scope: TenantScope, venueSlug: string, limit: number): Promise<ActivityEntry[]> {
     const rows = await prisma.visit.findMany({
-      where: { card: { campaign: { venue: { slug: venueSlug } } } },
+      where: {
+        card: { campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } } },
+      },
       orderBy: [{ decidedAt: "desc" }, { requestedAt: "desc" }],
       take: limit,
       include: { staff: true, card: { include: { customer: true } } },
@@ -362,11 +399,16 @@ export class PrismaDashboardRepository implements DashboardRepository {
     }));
   }
 
-  async searchCustomers(venueSlug: string, query: string, limit: number): Promise<CustomerSummary[]> {
+  async searchCustomers(
+    scope: TenantScope,
+    venueSlug: string,
+    query: string,
+    limit: number,
+  ): Promise<CustomerSummary[]> {
     const trimmed = query.trim();
     const rows = await prisma.card.findMany({
       where: {
-        campaign: { venue: { slug: venueSlug } },
+        campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } },
         ...(trimmed
           ? {
               OR: [

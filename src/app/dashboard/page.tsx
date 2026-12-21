@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
+import { scopeOf } from "@/ports/auth";
 import { londonDate } from "@/domain/london";
 import { waitedFor } from "@/domain/waiting";
 import { PendingList } from "./PendingList";
@@ -15,8 +16,8 @@ export default async function TodayPage() {
 
   const today = londonDate(clock.now());
   const [pending, totals] = await Promise.all([
-    visits.pendingForVenue(staff.venueSlug),
-    dashboard.todayTotals(staff.venueSlug, today),
+    visits.pending(scopeOf(staff), staff.venueSlug),
+    dashboard.todayTotals(scopeOf(staff), staff.venueSlug, today),
   ]);
 
   return (

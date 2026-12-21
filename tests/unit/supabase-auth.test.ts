@@ -13,6 +13,8 @@ const demoStaff: StaffMember = {
   name: "Demo Sam",
   email: "demo.sam@example.invalid",
   role: "staff",
+  organisationId: "org-1",
+  organisationName: "Demo Leisure",
   venueId: "venue-1",
   venueSlug: "welling",
   venueName: "Welling",

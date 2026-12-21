@@ -11,7 +11,7 @@ import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { approveVisit, rejectVisit, scanAndApprove, voidStamp } from "@/domain/services/decide-visit";
 import { campaignChanges, checkCampaignEdit } from "@/domain/services/edit-campaign";
-import type { StaffMember } from "@/ports/auth";
+import { scopeOf, type StaffMember } from "@/ports/auth";
 
 async function requireStaff(): Promise<StaffMember> {
   const staff = await getContainer().auth.currentStaff();
@@ -177,7 +177,7 @@ export async function saveCampaignAction(_prev: ActionState, form: FormData): Pr
   if (!parsed.success) return { ok: false, message: "Check the campaign details and try again." };
 
   const stampLabels = form.getAll("stampLabels").map((value) => String(value));
-  const highestStampsHeld = await campaigns.highestStampsHeld(found.campaign.id);
+  const highestStampsHeld = await campaigns.highestStampsHeld(scopeOf(staff), found.campaign.id);
   const checked = checkCampaignEdit(
     {
       ...parsed.data,
@@ -197,7 +197,7 @@ export async function saveCampaignAction(_prev: ActionState, form: FormData): Pr
   const changes = campaignChanges(found.campaign, checked.edit);
   if (Object.keys(changes).length === 0) return { ok: true, message: "Nothing changed." };
 
-  await campaigns.update({ campaignId: found.campaign.id, ...checked.edit });
+  await campaigns.update(scopeOf(staff), { campaignId: found.campaign.id, ...checked.edit });
   await auditLog.record({
     staffId: staff.id,
     action: "campaign.update",

@@ -45,16 +45,40 @@ enum StaffRole {
   @@map("staff_role")
 }
 
-model Venue {
-  id        String     @id @default(uuid()) @db.Uuid
+/// One paying customer of the platform. Everything a tenant owns hangs off this row, and no
+/// read of tenant data is allowed without one in scope (CLAUDE.md section 6, rule 8).
+model Organisation {
+  id        String   @id @default(uuid()) @db.Uuid
   name      String
-  slug      String     @unique
-  latitude  Decimal?   @db.Decimal(9, 6)
-  longitude Decimal?   @db.Decimal(9, 6)
-  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  campaigns Campaign[]
+  slug      String   @unique
+  /// Shown on every card view and pass. Defaults to the conservative wording; mandatory for a
+  /// gambling or betting venue.
+  disclaimer String  @default("Visit record only. Not a redeemable ticket.")
+  /// Hex colours for the card and the Wallet pass, e.g. "#1c2a4a".
+  brandInk   String  @default("#1c2a4a") @map("brand_ink")
+  brandAccent String @default("#f5b000") @map("brand_accent")
+  /// Absolute URL of the tenant's logo, used on the Wallet pass. Null until they provide one.
+  logoUri   String?  @map("logo_uri")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  venues    Venue[]
   staff     Staff[]
 
+  @@map("organisations")
+}
+
+model Venue {
+  id             String       @id @default(uuid()) @db.Uuid
+  organisationId String       @map("organisation_id") @db.Uuid
+  name           String
+  slug           String       @unique
+  latitude       Decimal?     @db.Decimal(9, 6)
+  longitude      Decimal?     @db.Decimal(9, 6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  campaigns      Campaign[]
+  staff          Staff[]
+
+  @@index([organisationId])
   @@map("venues")
 }
 
@@ -131,19 +155,23 @@ model Visit {
 }
 
 model Staff {
-  id         String         @id @default(uuid()) @db.Uuid
-  authUserId String         @unique @map("auth_user_id")
-  name       String
-  email      String?        @unique
-  role       StaffRole      @default(staff)
-  venueId    String         @map("venue_id") @db.Uuid
-  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  venue      Venue          @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  id             String       @id @default(uuid()) @db.Uuid
+  authUserId     String       @unique @map("auth_user_id")
+  name           String
+  email          String?      @unique
+  role           StaffRole    @default(staff)
+  /// The tenant this person works for. Every request they make is scoped to it.
+  organisationId String       @map("organisation_id") @db.Uuid
+  venueId        String       @map("venue_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  venue          Venue        @relation(fields: [venueId], references: [id], onDelete: Restrict)
   visits     Visit[]
   auditLog   AuditLog[]
   sessions   StaffSession[]
 
   @@index([venueId])
+  @@index([organisationId])
   @@map("staff")
 }
 

@@ -14,6 +14,9 @@ export type StaffMember = {
   name: string;
   email: string | null;
   role: StaffRole;
+  /** The tenant this person works for. Every request they make is scoped to it. */
+  organisationId: string;
+  organisationName: string;
   venueId: string;
   venueSlug: string;
   venueName: string;
@@ -37,4 +40,9 @@ export interface StaffAuth {
 /** Rule: manager-only actions check the role on the server, not just in the UI. */
 export function isManager(staff: StaffMember | null): boolean {
   return staff?.role === "manager";
+}
+
+/** The tenant a signed-in staff member acts for. The only way a scope is ever made. */
+export function scopeOf(staff: StaffMember): { organisationId: string } {
+  return { organisationId: staff.organisationId };
 }

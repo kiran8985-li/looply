@@ -1,0 +1,137 @@
+"use server";
+
+/**
+ * Managing the people who run a venue. Manager only, checked on the server, and every change is
+ * written to the audit log (rule 7).
+ */
+
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { getContainer } from "@/config/container";
+import {
+  canChangeRole,
+  canRemove,
+  checkStaffInput,
+} from "@/domain/services/manage-staff";
+import { scopeOf, type StaffMember } from "@/ports/auth";
+
+export type StaffActionState = { ok: boolean; message: string; field?: string } | null;
+
+async function requireManager(): Promise<StaffMember> {
+  const staff = await getContainer().auth.currentStaff();
+  if (!staff) redirect("/sign-in");
+  if (staff.role !== "manager") {
+    throw new Error("Only a manager can change who works here.");
+  }
+  return staff;
+}
+
+export async function addStaffAction(
+  _prev: StaffActionState,
+  form: FormData,
+): Promise<StaffActionState> {
+  const acting = await requireManager();
+  const { staff: staffRepo, auditLog, clock } = getContainer();
+  const scope = scopeOf(acting);
+
+  const parsed = z
+    .object({
+      name: z.string().max(200).default(""),
+      email: z.string().max(200).default(""),
+      role: z.enum(["staff", "manager"]).default("staff"),
+      venueId: z.string().uuid(),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, message: "Check the details and try again." };
+
+  const checked = checkStaffInput(parsed.data);
+  if (!checked.valid) return { ok: false, message: checked.message, field: checked.field };
+
+  if (await staffRepo.emailTakenAnywhere(checked.email)) {
+    return {
+      ok: false,
+      field: "email",
+      // Says nothing about whose account it is.
+      message: "That email already has an account.",
+    };
+  }
+
+  const added = await staffRepo.add(scope, {
+    ...checked,
+    venueId: parsed.data.venueId,
+    // Supabase Auth owns this id where it is configured; until then it is only a unique key.
+    authUserId: `staff-${randomUUID()}`,
+  });
+
+  await auditLog.record({
+    staffId: acting.id,
+    action: "staff.add",
+    targetType: "staff",
+    targetId: added.id,
+    details: { name: added.name, role: added.role, venue: added.venueName },
+    at: clock.now(),
+  });
+  revalidatePath("/dashboard/staff");
+  return { ok: true, message: `${added.name} can now sign in.` };
+}
+
+export async function setRoleAction(
+  _prev: StaffActionState,
+  form: FormData,
+): Promise<StaffActionState> {
+  const acting = await requireManager();
+  const { staff: staffRepo, auditLog, clock } = getContainer();
+  const scope = scopeOf(acting);
+
+  const parsed = z
+    .object({ staffId: z.string().uuid(), role: z.enum(["staff", "manager"]) })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, message: "That change is no longer on screen." };
+
+  const everyone = await staffRepo.list(scope);
+  const allowed = canChangeRole(everyone, parsed.data.staffId, parsed.data.role);
+  if (!allowed.allowed) return { ok: false, message: allowed.message };
+
+  await staffRepo.setRole(scope, parsed.data.staffId, parsed.data.role);
+  await auditLog.record({
+    staffId: acting.id,
+    action: "staff.role",
+    targetType: "staff",
+    targetId: parsed.data.staffId,
+    details: { role: parsed.data.role },
+    at: clock.now(),
+  });
+  revalidatePath("/dashboard/staff");
+  return { ok: true, message: "Role updated." };
+}
+
+export async function removeStaffAction(
+  _prev: StaffActionState,
+  form: FormData,
+): Promise<StaffActionState> {
+  const acting = await requireManager();
+  const { staff: staffRepo, auditLog, clock } = getContainer();
+  const scope = scopeOf(acting);
+
+  const parsed = z.object({ staffId: z.string().uuid() }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, message: "That person is no longer on screen." };
+
+  const everyone = await staffRepo.list(scope);
+  const allowed = canRemove(everyone, parsed.data.staffId, acting.id);
+  if (!allowed.allowed) return { ok: false, message: allowed.message };
+
+  const removed = everyone.find((person) => person.id === parsed.data.staffId);
+  await staffRepo.remove(scope, parsed.data.staffId);
+  await auditLog.record({
+    staffId: acting.id,
+    action: "staff.remove",
+    targetType: "staff",
+    targetId: parsed.data.staffId,
+    details: { name: removed?.name ?? null },
+    at: clock.now(),
+  });
+  revalidatePath("/dashboard/staff");
+  return { ok: true, message: `${removed?.name ?? "That person"} can no longer sign in.` };
+}

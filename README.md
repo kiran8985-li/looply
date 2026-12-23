@@ -44,6 +44,8 @@ pnpm test:e2e                # needs a seeded database
 | `/dashboard/activity` | Staff, manager | Every decision; managers can void a stamp |
 | `/dashboard/campaign` | Manager | Campaign dates, stamp count and labels |
 | `/dashboard/export` | Manager | Customers and visits as CSV |
+| `/dashboard/staff` | Manager | Add, promote and remove the people who can sign in |
+| `/dashboard/health` | Manager | What is configured and working, with no secrets on the page |
 
 `pnpm demo:reset` clears the testing venue when it fills up with demo rows.
 

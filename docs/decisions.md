@@ -54,4 +54,8 @@
 | 2026-12-21 | `DEMO_MODE=true` opts a deployment into passwordless sign-up, and says so on every screen | A client-facing demo needs a way in without Supabase. Making it an explicit switch, rather than a fallback, keeps a real deployment shut by default; Supabase Auth always wins where configured |
 | 2026-12-21 | The development sign-in asks for an email instead of listing the staff to pick from | The list showed every tenant's staff names to any visitor — a tenant leak on the one page that has no tenant yet. Found when a second business's manager appeared in the test's sign-in list |
 | 2026-12-21 | A new tenant starts on the conservative disclaimer and default labels | They can change the wording; they cannot start with none |
+| 2026-12-23 | A tenant can never be left without a manager | Only a manager can edit the campaign, export, void a stamp or add staff, so demoting or removing the last one locks the business out of its own dashboard with no way back in |
+| 2026-12-23 | Nobody can remove their own account | A manager removing themselves is the same lock-out by another route |
+| 2026-12-23 | The system check reports presence and behaviour, never a value | Its purpose is to be screenshotted and sent to someone helping, so no key, token or connection string may appear on it. A test asserts that |
+| 2026-12-23 | Adding staff with Supabase configured creates the team row only | They still need a Supabase account with the same email. The screen says so rather than appearing to work |
 

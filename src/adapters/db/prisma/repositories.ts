@@ -14,6 +14,10 @@ import type {
   CampaignUpdate,
   CardRepository,
   CustomerExportRow,
+  HealthReport,
+  HealthRepository,
+  StaffRepository,
+  StaffRow,
   TenantScope,
   VisitExportRow,
   CardView,
@@ -154,6 +158,117 @@ export class PrismaCardRepository implements CardRepository {
       include: cardInclude,
     });
     return row ? toCardView(row as unknown as CardRow) : null;
+  }
+}
+
+export class PrismaStaffRepository implements StaffRepository {
+  async list(scope: TenantScope): Promise<StaffRow[]> {
+    const rows = await prisma.staff.findMany({
+      where: { organisationId: scope.organisationId },
+      include: { venue: true },
+      orderBy: [{ role: "asc" }, { name: "asc" }],
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      role: row.role,
+      venueId: row.venueId,
+      venueName: row.venue.name,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async add(
+    scope: TenantScope,
+    input: { name: string; email: string; role: "staff" | "manager"; venueId: string; authUserId: string },
+  ): Promise<StaffRow> {
+    // The venue must be this tenant's own; the database trigger refuses a mismatch as well.
+    const venue = await prisma.venue.findFirst({
+      where: { id: input.venueId, organisationId: scope.organisationId },
+    });
+    if (!venue) throw new Error("That venue does not belong to this organisation.");
+
+    const row = await prisma.staff.create({
+      data: {
+        authUserId: input.authUserId,
+        name: input.name,
+        email: input.email,
+        role: input.role,
+        organisationId: scope.organisationId,
+        venueId: venue.id,
+      },
+      include: { venue: true },
+    });
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      role: row.role,
+      venueId: row.venueId,
+      venueName: row.venue.name,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async setRole(scope: TenantScope, staffId: string, role: "staff" | "manager"): Promise<void> {
+    const updated = await prisma.staff.updateMany({
+      where: { id: staffId, organisationId: scope.organisationId },
+      data: { role },
+    });
+    if (updated.count !== 1) throw new Error("That person is not in this organisation.");
+  }
+
+  async remove(scope: TenantScope, staffId: string): Promise<void> {
+    const removed = await prisma.staff.deleteMany({
+      where: { id: staffId, organisationId: scope.organisationId },
+    });
+    if (removed.count !== 1) throw new Error("That person is not in this organisation.");
+  }
+
+  /**
+   * Unscoped on purpose: the email column is unique across the whole platform, so a clash with
+   * ANOTHER tenant's account must be caught here rather than surfacing as a database error.
+   * It answers yes or no and reveals nothing about whose account it is.
+   */
+  async emailTakenAnywhere(email: string): Promise<boolean> {
+    return (await prisma.staff.count({ where: { email: email.toLowerCase() } })) > 0;
+  }
+
+  async venues(scope: TenantScope): Promise<Array<{ id: string; name: string }>> {
+    const rows = await prisma.venue.findMany({
+      where: { organisationId: scope.organisationId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    return rows;
+  }
+}
+
+export class PrismaHealthRepository implements HealthRepository {
+  async check(): Promise<HealthReport> {
+    let databaseOk = false;
+    let databaseDetail = "";
+    let appliedMigrations = 0;
+    let latestMigration: string | null = null;
+    let pendingWalletPushes = 0;
+
+    try {
+      const rows = await prisma.$queryRaw<Array<{ migration_name: string }>>`
+        SELECT migration_name FROM _prisma_migrations
+        WHERE finished_at IS NOT NULL ORDER BY finished_at DESC`;
+      databaseOk = true;
+      appliedMigrations = rows.length;
+      latestMigration = rows[0]?.migration_name ?? null;
+      pendingWalletPushes = await prisma.walletSyncFailure.count();
+      databaseDetail = "Connected.";
+    } catch (error) {
+      // The message can name a host, never a password: the connection string is not echoed.
+      databaseDetail = error instanceof Error ? error.message.split("\n")[0] ?? "Unreachable." : "Unreachable.";
+      databaseDetail = databaseDetail.slice(0, 160);
+    }
+
+    return { databaseOk, databaseDetail, appliedMigrations, latestMigration, pendingWalletPushes };
   }
 }
 

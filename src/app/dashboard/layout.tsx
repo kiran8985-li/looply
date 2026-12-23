@@ -11,6 +11,8 @@ const TABS = [
   { href: "/dashboard/activity", label: "Activity", managerOnly: false },
   { href: "/dashboard/campaign", label: "Campaign", managerOnly: true },
   { href: "/dashboard/export", label: "Export", managerOnly: true },
+  { href: "/dashboard/staff", label: "Staff", managerOnly: true },
+  { href: "/dashboard/health", label: "Check", managerOnly: true },
 ] as const;
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {

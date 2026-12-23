@@ -138,6 +138,43 @@ export type TenantCreated = {
   staffId: string;
 };
 
+export type StaffRow = {
+  id: string;
+  name: string;
+  email: string | null;
+  role: "staff" | "manager";
+  venueId: string;
+  venueName: string;
+  createdAt: Date;
+};
+
+export interface StaffRepository {
+  /** Everyone in the caller's tenant. */
+  list(scope: TenantScope): Promise<StaffRow[]>;
+  add(
+    scope: TenantScope,
+    input: { name: string; email: string; role: "staff" | "manager"; venueId: string; authUserId: string },
+  ): Promise<StaffRow>;
+  setRole(scope: TenantScope, staffId: string, role: "staff" | "manager"): Promise<void>;
+  remove(scope: TenantScope, staffId: string): Promise<void>;
+  emailTakenAnywhere(email: string): Promise<boolean>;
+  /** The venues this tenant runs, for the "which venue" choice. */
+  venues(scope: TenantScope): Promise<Array<{ id: string; name: string }>>;
+}
+
+/** What the health page reports. Never a secret, only whether one is present and works. */
+export type HealthReport = {
+  databaseOk: boolean;
+  databaseDetail: string;
+  appliedMigrations: number;
+  latestMigration: string | null;
+  pendingWalletPushes: number;
+};
+
+export interface HealthRepository {
+  check(): Promise<HealthReport>;
+}
+
 export interface TenantStore {
   /** Slugs already in use, so a new one can step around them. */
   takenOrganisationSlugs(): Promise<string[]>;

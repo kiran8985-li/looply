@@ -9,6 +9,8 @@ import {
   PrismaDashboardRepository,
   PrismaCardRepository,
   PrismaRegistrationStore,
+  PrismaHealthRepository,
+  PrismaStaffRepository,
   PrismaTenantStore,
   PrismaWalletSyncQueue,
   PrismaVisitRepository,
@@ -29,6 +31,8 @@ import type {
   CampaignRepository,
   CardRepository,
   RegistrationStore,
+  HealthRepository,
+  StaffRepository,
   TenantStore,
   VisitRepository,
 } from "@/ports/repositories";
@@ -39,6 +43,8 @@ export type Container = {
   visits: VisitRepository;
   registrations: RegistrationStore;
   tenants: TenantStore;
+  staff: StaffRepository;
+  health: HealthRepository;
   auditLog: AuditLogRepository;
   dashboard: DashboardRepository;
   auth: StaffAuth;
@@ -71,6 +77,8 @@ export function getContainer(): Container {
     visits: new PrismaVisitRepository(),
     registrations: new PrismaRegistrationStore(),
     tenants: new PrismaTenantStore(),
+    staff: new PrismaStaffRepository(),
+    health: new PrismaHealthRepository(),
     auditLog: new PrismaAuditLogRepository(),
     dashboard: new PrismaDashboardRepository(),
     auth: chooseStaffAuth(),

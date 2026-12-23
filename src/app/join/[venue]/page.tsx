@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getContainer } from "@/config/container";
 import { campaignPhase, stampLabelsFor } from "@/domain/campaign";
-import { formatLondon } from "@/domain/london";
+import { formatLocal } from "@/domain/calendar";
 import { Disclaimer } from "@/components/Disclaimer";
 
 export const dynamic = "force-dynamic";
@@ -32,8 +32,8 @@ export default async function JoinPage({ params, searchParams }: Props) {
         </p>
         <h1 className="mt-1 text-2xl font-bold">{campaign.name}</h1>
         <p className="mt-2 text-sm text-merkur-deep/80">
-          {campaign.stampCount} stamps, one per visit. Runs {formatLondon(campaign.startsAt)} to{" "}
-          {formatLondon(campaign.endsAt)}.
+          {campaign.stampCount} stamps, one per visit. Runs {formatLocal(campaign.startsAt, venue.timeZone)} to{" "}
+          {formatLocal(campaign.endsAt, venue.timeZone)}.
         </p>
       </header>
 

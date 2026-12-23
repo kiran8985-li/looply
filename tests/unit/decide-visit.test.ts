@@ -24,6 +24,7 @@ const staff: StaffMember = {
   venueId: "venue-1",
   venueSlug: "welling",
   venueName: "Welling",
+  venueTimeZone: "Europe/London",
 };
 
 /** A staff member at a different business entirely. */
@@ -63,6 +64,7 @@ function cardView(over: Partial<CardView> = {}): CardView {
       organisationId: "org-1",
       name: "Welling",
       slug: "welling",
+      timeZone: "Europe/London",
       latitude: null,
       longitude: null,
     },
@@ -239,6 +241,7 @@ describe("approveVisit", () => {
           organisationId: "org-1",
           name: "Other",
           slug: "other",
+          timeZone: "Europe/London",
           latitude: null,
           longitude: null,
         },

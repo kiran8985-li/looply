@@ -15,8 +15,11 @@ export type VisitStatus = "pending" | "approved" | "rejected" | "voided";
 export type VisitSource = "nfc" | "qr" | "staff_scan" | "registration";
 export type StaffRole = "staff" | "manager";
 
-/** A London calendar date as `YYYY-MM-DD`. */
-export type LondonDate = string;
+/**
+ * A calendar date as `YYYY-MM-DD`, in the venue's own time zone — never UTC, and never assumed
+ * to be London's. See src/domain/calendar.ts.
+ */
+export type CalendarDate = string;
 
 export type Campaign = {
   id: string;
@@ -42,7 +45,7 @@ export type Visit = {
   status: VisitStatus;
   requestedAt: Date;
   decidedAt: Date | null;
-  approvedDate: LondonDate | null;
+  approvedDate: CalendarDate | null;
   staffId: string | null;
   idChecked: boolean;
   reason: string | null;

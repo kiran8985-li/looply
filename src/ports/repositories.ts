@@ -3,7 +3,7 @@
  * implementation in src/adapters/db/prisma can be swapped without touching anything else.
  */
 
-import type { Campaign, Card, CardStatus, LondonDate, Visit, VisitSource } from "@/domain/types";
+import type { Campaign, Card, CardStatus, CalendarDate, Visit, VisitSource } from "@/domain/types";
 
 /**
  * Proof that a caller is acting for exactly one tenant.
@@ -30,6 +30,8 @@ export type Venue = {
   organisationId: string;
   name: string;
   slug: string;
+  /** IANA zone. The calendar day the stamp rules use is measured in this. */
+  timeZone: string;
   latitude: number | null;
   longitude: number | null;
 };
@@ -45,7 +47,7 @@ export type CardView = {
   customer: { id: string; fullName: string };
   visits: Visit[];
   /** London dates on which this card already has an approved visit. */
-  approvedDates: LondonDate[];
+  approvedDates: CalendarDate[];
 };
 
 export type CampaignUpdate = {
@@ -119,6 +121,7 @@ export type TenantSignUp = {
   organisationSlug: string;
   venueName: string;
   venueSlug: string;
+  timeZone: string;
   disclaimer: string;
   campaignName: string;
   stampCount: number;
@@ -199,7 +202,7 @@ export type ApprovalWrite = {
   staffId: string;
   idChecked: boolean;
   decidedAt: Date;
-  approvedDate: LondonDate;
+  approvedDate: CalendarDate;
   stamps: number;
   cardStatus: CardStatus;
 };
@@ -272,7 +275,7 @@ export type VisitExportRow = {
   status: string;
   requestedAt: Date;
   decidedAt: Date | null;
-  approvedDate: LondonDate | null;
+  approvedDate: CalendarDate | null;
   staffName: string | null;
   idChecked: boolean;
   reason: string | null;
@@ -282,7 +285,7 @@ export type VisitExportRow = {
 export interface DashboardRepository {
   exportCustomers(scope: TenantScope, venueSlug: string): Promise<CustomerExportRow[]>;
   exportVisits(scope: TenantScope, venueSlug: string): Promise<VisitExportRow[]>;
-  todayTotals(scope: TenantScope, venueSlug: string, londonDate: LondonDate): Promise<TodayTotals>;
+  todayTotals(scope: TenantScope, venueSlug: string, londonDate: CalendarDate): Promise<TodayTotals>;
   activity(scope: TenantScope, venueSlug: string, limit: number): Promise<ActivityEntry[]>;
   /** Search by name, mobile or card code. An empty query lists the most recent. */
   searchCustomers(scope: TenantScope, venueSlug: string, query: string, limit: number): Promise<CustomerSummary[]>;

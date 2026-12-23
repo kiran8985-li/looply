@@ -58,4 +58,9 @@
 | 2026-12-23 | Nobody can remove their own account | A manager removing themselves is the same lock-out by another route |
 | 2026-12-23 | The system check reports presence and behaviour, never a value | Its purpose is to be screenshotted and sent to someone helping, so no key, token or connection string may appear on it. A test asserts that |
 | 2026-12-23 | Adding staff with Supabase configured creates the team row only | They still need a Supabase account with the same email. The screen says so rather than appearing to work |
+| 2026-12-23 | Every venue keeps its own time zone; the "one stamp per calendar day" rule is measured in it | It was hard-coded to Europe/London in four places. A venue in Kolkata or New York would have rolled its card over at the wrong hour every single day, quietly and with no error. `src/domain/london.ts` is now `calendar.ts` and every call takes a zone |
+| 2026-12-23 | An unknown time zone at sign-up is refused, but an unknown one already stored falls back to the default | A typo must not silently shift a venue's day; an existing venue must never be unable to take a stamp |
+| 2026-12-23 | A check-in goes stale after 60 minutes | A pending visit used to live for ever: a customer could tap at 10am and be approved at 11pm, or next week. A tap is a claim to be standing at the counter now |
+| 2026-12-23 | Staleness is checked after the campaign and card rules, not before | When a visit is old AND the campaign has ended, "the campaign has ended" tells the staff member more — tapping again would not help them |
+| 2026-12-23 | Sign-up asks for the venue's time zone, and the system check shows it | The engine fix is useless if a business abroad cannot set the zone, and a wrong zone is invisible until someone notices stamps landing on the wrong day |
 

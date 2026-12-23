@@ -20,6 +20,8 @@ export type StaffMember = {
   venueId: string;
   venueSlug: string;
   venueName: string;
+  /** Their venue's IANA zone: what "today" means on their dashboard. */
+  venueTimeZone: string;
 };
 
 export type SignInResult =

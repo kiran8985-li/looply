@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { COMMON_TIME_ZONES } from "@/domain/calendar";
 import { signUpAction, type SignUpState } from "./actions";
 
 const FIELD =
@@ -106,6 +107,28 @@ export function SignUpForm() {
         />
         <p className="mt-1 text-xs text-merkur-deep/60">
           Change this, the dates and the wording whenever you like.
+        </p>
+      </div>
+
+      <div>
+        <label htmlFor="timeZone" className="block text-sm font-semibold">
+          Your venue&apos;s time zone
+        </label>
+        <select
+          id="timeZone"
+          name="timeZone"
+          defaultValue="Europe/London"
+          aria-invalid={state?.field === "timeZone"}
+          className={FIELD}
+        >
+          {COMMON_TIME_ZONES.map((zone) => (
+            <option key={zone} value={zone}>
+              {zone.replace("_", " ")}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-merkur-deep/60">
+          &ldquo;One stamp per day&rdquo; is counted from midnight here, not in London.
         </p>
       </div>
 

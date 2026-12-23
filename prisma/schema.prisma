@@ -71,6 +71,9 @@ model Venue {
   organisationId String       @map("organisation_id") @db.Uuid
   name           String
   slug           String       @unique
+  /// IANA zone, e.g. "Europe/London" or "Asia/Kolkata". The "one stamp per calendar day" rule
+  /// is measured in THIS zone: a venue abroad rolls over at its own midnight, not London's.
+  timeZone       String       @default("Europe/London") @map("time_zone")
   latitude       Decimal?     @db.Decimal(9, 6)
   longitude      Decimal?     @db.Decimal(9, 6)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)

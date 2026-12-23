@@ -7,7 +7,7 @@
  *
  * Rules:
  *  1. A stamp is added only when a staff member approves a visit.
- *  2. At most one approved visit per card per calendar day, Europe/London.
+ *  2. At most one approved visit per card per calendar day, in the VENUE's own time zone.
  *  3. `stamps` never exceeds the campaign's stamp count; at the last stamp the card completes.
  *  4. No approvals before `startsAt` or after `endsAt`.
  *  5. Approval and increment are one transaction (the caller's job; see the adapters).
@@ -15,11 +15,21 @@
  */
 
 import { campaignPhase } from "./campaign";
-import { londonDate } from "./london";
-import type { Campaign, Card, CardStatus, LondonDate, StaffRole, Visit } from "./types";
+import { localDate } from "./calendar";
+import type { Campaign, CalendarDate, Card, CardStatus, StaffRole, Visit } from "./types";
+
+/**
+ * How long a check-in waits before it is too old to approve.
+ *
+ * A pending visit used to live for ever: a customer could tap at 10am and a staff member could
+ * approve it at 11pm, or the next week. A check-in is a claim to be standing at the counter
+ * right now, so it should stop being approvable long before the day ends.
+ */
+export const PENDING_VISIT_MINUTES = 60;
 
 export type RefusalCode =
   | "visit_not_pending"
+  | "visit_expired"
   | "campaign_not_started"
   | "campaign_ended"
   | "card_not_active"
@@ -28,6 +38,7 @@ export type RefusalCode =
 
 export const REFUSAL_MESSAGES: Record<RefusalCode, string> = {
   visit_not_pending: "This check-in has already been decided.",
+  visit_expired: "This check-in is too old. Ask the customer to tap the tag again.",
   campaign_not_started: "The campaign has not started yet.",
   campaign_ended: "The campaign has ended.",
   card_not_active: "This card is no longer active.",
@@ -38,9 +49,11 @@ export const REFUSAL_MESSAGES: Record<RefusalCode, string> = {
 export type ApprovalInput = {
   card: Card;
   campaign: Campaign;
-  visit: Pick<Visit, "status">;
-  /** London dates on which this card already has an approved visit. */
-  approvedDates: readonly LondonDate[];
+  visit: Pick<Visit, "status" | "requestedAt">;
+  /** Dates, in the venue's zone, on which this card already has an approved visit. */
+  approvedDates: readonly CalendarDate[];
+  /** The venue's IANA time zone. The calendar day is measured in this, never in UTC. */
+  timeZone: string;
   now: Date;
 };
 
@@ -51,8 +64,8 @@ export type ApprovalOutcome =
       stamps: number;
       /** The card's status after approval. */
       cardStatus: CardStatus;
-      /** The London date to write on the approved visit. */
-      approvedDate: LondonDate;
+      /** The venue-local date to write on the approved visit. */
+      approvedDate: CalendarDate;
       /** True when this approval fills the card. */
       completesCard: boolean;
       /** Pass change message, e.g. "Stamp 3 recorded". */
@@ -69,7 +82,7 @@ function refuse(code: RefusalCode): ApprovalOutcome {
  * Checks run in the order a staff member would explain them.
  */
 export function evaluateApproval(input: ApprovalInput): ApprovalOutcome {
-  const { card, campaign, visit, approvedDates, now } = input;
+  const { card, campaign, visit, approvedDates, timeZone, now } = input;
 
   if (visit.status !== "pending") return refuse("visit_not_pending");
 
@@ -82,7 +95,13 @@ export function evaluateApproval(input: ApprovalInput): ApprovalOutcome {
   }
   if (card.stamps >= campaign.stampCount) return refuse("card_full");
 
-  const today = londonDate(now);
+  // A check-in is a claim to be standing at the counter now, so it goes stale. This is checked
+  // after the campaign and card, because "the campaign has ended" tells a staff member more
+  // than "too old" — tapping again would not help them.
+  const waitedMinutes = (now.getTime() - visit.requestedAt.getTime()) / 60000;
+  if (waitedMinutes > PENDING_VISIT_MINUTES) return refuse("visit_expired");
+
+  const today = localDate(now, timeZone);
   if (approvedDates.includes(today)) return refuse("already_stamped_today");
 
   const stamps = card.stamps + 1;

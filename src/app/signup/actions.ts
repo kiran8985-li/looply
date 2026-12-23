@@ -30,6 +30,7 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
       managerName: z.string().max(200).default(""),
       managerEmail: z.string().max(200).default(""),
       stampCount: z.coerce.number().int().default(6),
+      timeZone: z.string().max(64).default("Europe/London"),
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, message: "Check the form and try again." };

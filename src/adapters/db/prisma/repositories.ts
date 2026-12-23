@@ -4,7 +4,7 @@
  */
 
 import type { WalletKind, WalletSyncFailure, WalletSyncQueue } from "@/ports/wallet";
-import type { CardStatus, LondonDate, Visit } from "@/domain/types";
+import type { CardStatus, CalendarDate, Visit } from "@/domain/types";
 import { publicCardCode } from "@/domain/registration";
 import type {
   ApprovalWrite,
@@ -305,6 +305,7 @@ export class PrismaTenantStore implements TenantStore {
           organisationId: organisation.id,
           name: input.venueName,
           slug: input.venueSlug,
+          timeZone: input.timeZone,
         },
       });
       const campaign = await tx.campaign.create({
@@ -536,7 +537,7 @@ export class PrismaDashboardRepository implements DashboardRepository {
   async todayTotals(
     scope: TenantScope,
     venueSlug: string,
-    londonDate: LondonDate,
+    londonDate: CalendarDate,
   ): Promise<TodayTotals> {
     const atVenue = {
       campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } },

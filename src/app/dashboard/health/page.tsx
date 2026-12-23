@@ -84,6 +84,11 @@ export default async function HealthPage() {
           : `${report.pendingWalletPushes} pass update(s) failed and are waiting. Run pnpm wallet:retry.`,
     },
     {
+      label: "Venue time zone",
+      state: "ok",
+      detail: `${me.venueTimeZone} — “one stamp per day” is counted from midnight here.`,
+    },
+    {
       label: "Public address",
       state: e.APP_BASE_URL.startsWith("https://") ? "ok" : "off",
       detail: `${e.APP_BASE_URL} — this is what the NFC tags and Wallet links point at.`,

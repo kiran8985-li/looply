@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
 import { scopeOf } from "@/ports/auth";
-import { formatLondon } from "@/domain/london";
+import { formatLocal } from "@/domain/calendar";
 import { VoidButton } from "./VoidButton";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +45,7 @@ export default async function ActivityPage() {
                       <span className="font-normal text-merkur-deep/70">{entry.cardCode}</span>
                     </p>
                     <p className="mt-1 text-xs text-merkur-deep/60">
-                      {formatLondon(entry.at)}
+                      {formatLocal(entry.at, staff.venueTimeZone)}
                       {entry.staffName ? ` · ${entry.staffName}` : ""}
                       {entry.idChecked ? " · ID checked" : ""}
                       {entry.reason ? ` · ${entry.reason}` : ""}

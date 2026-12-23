@@ -8,7 +8,12 @@
  * section 4). See wallet-push.ts.
  */
 
-import { evaluateApproval, evaluateVoid, type RefusalCode } from "../stamp-rules";
+import {
+  PENDING_VISIT_MINUTES,
+  evaluateApproval,
+  evaluateVoid,
+  type RefusalCode,
+} from "../stamp-rules";
 import type { VisitSource } from "../types";
 import type { Clock } from "@/ports/clock";
 import { scopeOf } from "@/ports/auth";
@@ -71,6 +76,7 @@ export async function approveVisit(
     campaign: view.campaign,
     visit,
     approvedDates: view.approvedDates,
+    timeZone: view.venue.timeZone,
     now,
   });
   if (!outcome.allowed) return { ok: false, code: outcome.code, message: outcome.message };
@@ -176,16 +182,23 @@ export async function scanAndApprove(
 
   const now = deps.clock.now();
   // Check the rules before creating anything, so a refused scan leaves no stray pending visit.
+  // A scan is the staff member standing with the customer, so the clock starts now.
   const dryRun = evaluateApproval({
     card: view.card,
     campaign: view.campaign,
-    visit: { status: "pending" },
+    visit: { status: "pending", requestedAt: now },
     approvedDates: view.approvedDates,
+    timeZone: view.venue.timeZone,
     now,
   });
   if (!dryRun.allowed) return { ok: false, code: dryRun.code, message: dryRun.message };
 
-  const pendingToday = view.visits.find((v) => v.status === "pending");
+  // Reuse a check-in the customer made, unless it has gone stale.
+  const pendingToday = view.visits.find(
+    (v) =>
+      v.status === "pending" &&
+      (now.getTime() - v.requestedAt.getTime()) / 60000 <= PENDING_VISIT_MINUTES,
+  );
   const visit =
     pendingToday ??
     (await deps.visits.createPending({

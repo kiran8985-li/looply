@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  PENDING_VISIT_MINUTES,
   cardStatusFor,
   evaluateApproval,
   evaluateVoid,
@@ -26,14 +27,22 @@ const card = (over: Partial<Card> = {}): Card => ({
 });
 
 const DURING = new Date("2026-12-28T12:00:00Z");
+const LONDON = "Europe/London";
+
+/** A visit that has just been made, so it has not gone stale. */
+const freshVisit = (status: "pending" | "approved" | "rejected" | "voided" = "pending") => ({
+  status,
+  requestedAt: DURING,
+});
 
 describe("evaluateApproval", () => {
   it("approves the first stamp during the campaign", () => {
     const outcome = evaluateApproval({
       card: card(),
       campaign: FESTIVE,
-      visit: { status: "pending" },
+      visit: freshVisit(),
       approvedDates: [],
+      timeZone: LONDON,
       now: DURING,
     });
     expect(outcome).toEqual({
@@ -51,8 +60,9 @@ describe("evaluateApproval", () => {
       const outcome = evaluateApproval({
         card: card(),
         campaign: FESTIVE,
-        visit: { status },
+        visit: freshVisit(status),
         approvedDates: [],
+        timeZone: LONDON,
         now: DURING,
       });
       expect(outcome).toMatchObject({ allowed: false, code: "visit_not_pending" });
@@ -63,8 +73,9 @@ describe("evaluateApproval", () => {
     const outcome = evaluateApproval({
       card: card({ stamps: 1 }),
       campaign: FESTIVE,
-      visit: { status: "pending" },
+      visit: freshVisit(),
       approvedDates: ["2026-12-28"],
+      timeZone: LONDON,
       now: DURING,
     });
     expect(outcome).toMatchObject({ allowed: false, code: "already_stamped_today" });
@@ -74,8 +85,9 @@ describe("evaluateApproval", () => {
     const outcome = evaluateApproval({
       card: card({ stamps: 1 }),
       campaign: FESTIVE,
-      visit: { status: "pending" },
+      visit: { status: "pending", requestedAt: new Date("2026-12-29T00:00:00Z") },
       approvedDates: ["2026-12-28"],
+      timeZone: LONDON,
       now: new Date("2026-12-29T00:05:00Z"),
     });
     expect(outcome).toMatchObject({ allowed: true, stamps: 2, approvedDate: "2026-12-29" });
@@ -90,8 +102,9 @@ describe("evaluateApproval", () => {
     const outcome = evaluateApproval({
       card: card({ stamps: 1 }),
       campaign: summer,
-      visit: { status: "pending" },
+      visit: { status: "pending", requestedAt: new Date("2026-07-01T23:29:00Z") },
       approvedDates: ["2026-07-01"],
+      timeZone: LONDON,
       now: new Date("2026-07-01T23:30:00Z"), // 2 July in London
     });
     expect(outcome).toMatchObject({ allowed: true, approvedDate: "2026-07-02" });
@@ -101,8 +114,9 @@ describe("evaluateApproval", () => {
     const sixth = evaluateApproval({
       card: card({ stamps: 5 }),
       campaign: FESTIVE,
-      visit: { status: "pending" },
+      visit: freshVisit(),
       approvedDates: [],
+      timeZone: LONDON,
       now: DURING,
     });
     expect(sixth).toMatchObject({ allowed: true, stamps: 6, cardStatus: "completed", completesCard: true });
@@ -110,8 +124,9 @@ describe("evaluateApproval", () => {
     const seventh = evaluateApproval({
       card: card({ stamps: 6, status: "completed" }),
       campaign: FESTIVE,
-      visit: { status: "pending" },
+      visit: freshVisit(),
       approvedDates: [],
+      timeZone: LONDON,
       now: DURING,
     });
     expect(seventh).toMatchObject({ allowed: false, code: "card_full" });
@@ -121,8 +136,9 @@ describe("evaluateApproval", () => {
     const before = evaluateApproval({
       card: card(),
       campaign: FESTIVE,
-      visit: { status: "pending" },
+      visit: { status: "pending", requestedAt: new Date("2026-12-25T23:59:00Z") },
       approvedDates: [],
+      timeZone: LONDON,
       now: new Date("2026-12-25T23:59:59Z"),
     });
     expect(before).toMatchObject({ allowed: false, code: "campaign_not_started" });
@@ -130,8 +146,9 @@ describe("evaluateApproval", () => {
     const after = evaluateApproval({
       card: card(),
       campaign: FESTIVE,
-      visit: { status: "pending" },
+      visit: { status: "pending", requestedAt: new Date("2027-01-04T00:00:00Z") },
       approvedDates: [],
+      timeZone: LONDON,
       now: new Date("2027-01-04T00:00:01Z"),
     });
     expect(after).toMatchObject({ allowed: false, code: "campaign_ended" });
@@ -139,10 +156,24 @@ describe("evaluateApproval", () => {
 
   it("approves on the first and last instant of the window", () => {
     expect(
-      evaluateApproval({ card: card(), campaign: FESTIVE, visit: { status: "pending" }, approvedDates: [], now: FESTIVE.startsAt }),
+      evaluateApproval({
+        card: card(),
+        campaign: FESTIVE,
+        visit: { status: "pending", requestedAt: FESTIVE.startsAt },
+        approvedDates: [],
+        timeZone: LONDON,
+        now: FESTIVE.startsAt,
+      }),
     ).toMatchObject({ allowed: true });
     expect(
-      evaluateApproval({ card: card(), campaign: FESTIVE, visit: { status: "pending" }, approvedDates: [], now: FESTIVE.endsAt }),
+      evaluateApproval({
+        card: card(),
+        campaign: FESTIVE,
+        visit: { status: "pending", requestedAt: FESTIVE.endsAt },
+        approvedDates: [],
+        timeZone: LONDON,
+        now: FESTIVE.endsAt,
+      }),
     ).toMatchObject({ allowed: true });
   });
 
@@ -150,8 +181,9 @@ describe("evaluateApproval", () => {
     const outcome = evaluateApproval({
       card: card({ status: "expired" }),
       campaign: FESTIVE,
-      visit: { status: "pending" },
+      visit: freshVisit(),
       approvedDates: [],
+      timeZone: LONDON,
       now: DURING,
     });
     expect(outcome).toMatchObject({ allowed: false, code: "card_not_active" });
@@ -161,12 +193,127 @@ describe("evaluateApproval", () => {
     const outcome = evaluateApproval({
       card: card({ stamps: 6 }),
       campaign: FESTIVE,
-      visit: { status: "pending" },
+      visit: freshVisit(),
       approvedDates: [],
+      timeZone: LONDON,
       now: DURING,
     });
     expect(outcome.allowed).toBe(false);
     if (!outcome.allowed) expect(outcome.message.length).toBeGreaterThan(10);
+  });
+});
+
+describe("a check-in goes stale (rule: a tap is a claim to be at the counter now)", () => {
+  const minutesAgo = (n: number) => new Date(DURING.getTime() - n * 60_000);
+
+  it("approves one made a few minutes ago", () => {
+    expect(
+      evaluateApproval({
+        card: card(),
+        campaign: FESTIVE,
+        visit: { status: "pending", requestedAt: minutesAgo(5) },
+        approvedDates: [],
+        timeZone: LONDON,
+        now: DURING,
+      }),
+    ).toMatchObject({ allowed: true });
+  });
+
+  it("refuses one made hours ago, so it cannot be approved that evening", () => {
+    const outcome = evaluateApproval({
+      card: card(),
+      campaign: FESTIVE,
+      visit: { status: "pending", requestedAt: minutesAgo(11 * 60) },
+      approvedDates: [],
+      timeZone: LONDON,
+      now: DURING,
+    });
+    expect(outcome).toMatchObject({ allowed: false, code: "visit_expired" });
+    if (!outcome.allowed) expect(outcome.message).toMatch(/tap the tag again/i);
+  });
+
+  it("holds right up to the limit and refuses just past it", () => {
+    const at = (n: number) =>
+      evaluateApproval({
+        card: card(),
+        campaign: FESTIVE,
+        visit: { status: "pending", requestedAt: minutesAgo(n) },
+        approvedDates: [],
+        timeZone: LONDON,
+        now: DURING,
+      });
+    expect(at(PENDING_VISIT_MINUTES)).toMatchObject({ allowed: true });
+    expect(at(PENDING_VISIT_MINUTES + 1)).toMatchObject({ allowed: false, code: "visit_expired" });
+  });
+
+  it("says the campaign has ended rather than blaming the age, when both are true", () => {
+    expect(
+      evaluateApproval({
+        card: card(),
+        campaign: FESTIVE,
+        visit: { status: "pending", requestedAt: new Date("2026-12-28T12:00:00Z") },
+        approvedDates: [],
+        timeZone: LONDON,
+        now: new Date("2027-02-01T12:00:00Z"),
+      }),
+    ).toMatchObject({ allowed: false, code: "campaign_ended" });
+  });
+});
+
+describe("the calendar day belongs to the venue, not to London", () => {
+  const summer = {
+    ...FESTIVE,
+    startsAt: new Date("2026-06-01T00:00:00Z"),
+    endsAt: new Date("2026-08-01T00:00:00Z"),
+  };
+
+  /**
+   * 21:30 UTC is still the 28th in London but already the 29th in Kolkata. A venue there
+   * stamping its own day must be allowed a stamp a London-measured venue would refuse.
+   */
+  it("gives a venue abroad its own day boundary", () => {
+    const now = new Date("2026-06-28T21:30:00Z");
+    const shared = {
+      card: card({ stamps: 1 }),
+      campaign: summer,
+      visit: { status: "pending" as const, requestedAt: now },
+      approvedDates: ["2026-06-28"],
+      now,
+    };
+    expect(evaluateApproval({ ...shared, timeZone: "Europe/London" })).toMatchObject({
+      allowed: false,
+      code: "already_stamped_today",
+    });
+    expect(evaluateApproval({ ...shared, timeZone: "Asia/Kolkata" })).toMatchObject({
+      allowed: true,
+      approvedDate: "2026-06-29",
+    });
+  });
+
+  it("writes the venue's date on the approval, not the UTC one", () => {
+    const now = new Date("2026-06-29T03:30:00Z"); // still the 28th in New York
+    const outcome = evaluateApproval({
+      card: card(),
+      campaign: summer,
+      visit: { status: "pending", requestedAt: now },
+      approvedDates: [],
+      timeZone: "America/New_York",
+      now,
+    });
+    expect(outcome).toMatchObject({ allowed: true, approvedDate: "2026-06-28" });
+  });
+
+  it("falls back to the default zone rather than failing to stamp", () => {
+    expect(
+      evaluateApproval({
+        card: card(),
+        campaign: FESTIVE,
+        visit: { status: "pending", requestedAt: DURING },
+        approvedDates: [],
+        timeZone: "Nowhere/Nothing",
+        now: DURING,
+      }),
+    ).toMatchObject({ allowed: true, approvedDate: "2026-12-28" });
   });
 });
 

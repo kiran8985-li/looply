@@ -47,8 +47,9 @@ export async function GET(request: NextRequest) {
   const outcome = evaluateApproval({
     card: view.card,
     campaign: view.campaign,
-    visit: { status: "pending" },
+    visit: { status: "pending", requestedAt: now },
     approvedDates: view.approvedDates,
+    timeZone: view.venue.timeZone,
     now,
   });
 

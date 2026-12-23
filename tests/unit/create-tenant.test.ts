@@ -16,6 +16,7 @@ const good = {
   managerName: "Demo Pat",
   managerEmail: "pat@example.invalid",
   stampCount: 6,
+  timeZone: "Europe/London",
   consent: true,
 };
 
@@ -75,6 +76,19 @@ describe("checkSignUp", () => {
     }
   });
 
+  it("keeps the venue's own time zone, because the day boundary depends on it", () => {
+    const out = checkSignUp({ ...good, timeZone: "Asia/Kolkata" }, NOW);
+    expect(out.valid).toBe(true);
+    if (out.valid) expect(out.plan.timeZone).toBe("Asia/Kolkata");
+  });
+
+  it("refuses an unknown zone rather than quietly using London's day", () => {
+    expect(checkSignUp({ ...good, timeZone: "GMT+5" }, NOW)).toMatchObject({
+      valid: false,
+      field: "timeZone",
+    });
+  });
+
   it("starts a new tenant on the conservative disclaimer", () => {
     const out = checkSignUp(good, NOW);
     expect(out.valid).toBe(true);
@@ -102,6 +116,7 @@ describe("checkSignUp", () => {
     ["managerName", { managerName: " " }],
     ["managerEmail", { managerEmail: "not-an-email" }],
     ["stampCount", { stampCount: 0 }],
+    ["timeZone", { timeZone: "Nowhere/Nothing" }],
     ["consent", { consent: false }],
   ] as const)("refuses a bad %s", (field, override) => {
     expect(checkSignUp({ ...good, ...override }, NOW)).toMatchObject({ valid: false, field });

@@ -3,6 +3,7 @@
  * manager who will run it. Plain rules, no framework or database (CLAUDE.md section 4).
  */
 
+import { DEFAULT_TIME_ZONE, isKnownTimeZone } from "../calendar";
 import { DEFAULT_DISCLAIMER } from "../types";
 
 /** A URL-safe name, e.g. "The Crown & Anchor" becomes "the-crown-anchor". */
@@ -36,6 +37,7 @@ export function isReservedSlug(slug: string): boolean {
 
 /** The default card a new tenant gets: something that works before they change anything. */
 export const DEFAULT_STAMP_COUNT = 6;
+export { DEFAULT_TIME_ZONE };
 export const DEFAULT_CAMPAIGN_DAYS = 90;
 
 export function defaultStampLabels(stampCount: number): string[] {
@@ -50,6 +52,8 @@ export type SignUpFields = {
   managerName: string;
   managerEmail: string;
   stampCount: number;
+  /** The venue's IANA zone. "One stamp per day" is measured in it, so it is asked for up front. */
+  timeZone: string;
   consent: boolean;
 };
 
@@ -58,6 +62,7 @@ export type SignUpPlan = {
   organisationSlug: string;
   venueName: string;
   venueSlug: string;
+  timeZone: string;
   disclaimer: string;
   campaignName: string;
   stampCount: number;
@@ -118,6 +123,12 @@ export function checkSignUp(fields: SignUpFields, now: Date): SignUpCheck {
     return { valid: false, field: "stampCount", message: "A card can have 1 to 20 stamps." };
   }
 
+  // A wrong zone would roll the card over at the wrong hour every day, so an unknown one is
+  // refused rather than quietly replaced.
+  if (!isKnownTimeZone(fields.timeZone)) {
+    return { valid: false, field: "timeZone", message: "Choose the time zone your venue is in." };
+  }
+
   if (!fields.consent) {
     return {
       valid: false,
@@ -136,6 +147,7 @@ export function checkSignUp(fields: SignUpFields, now: Date): SignUpCheck {
       organisationSlug,
       venueName,
       venueSlug,
+      timeZone: fields.timeZone,
       // Starts conservative. A tenant in a gambling venue must keep it; everyone else may edit.
       disclaimer: DEFAULT_DISCLAIMER,
       campaignName: "Loyalty card",

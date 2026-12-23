@@ -4,7 +4,7 @@
  * only push a copy outwards, and a failure here must never undo a stamp.
  */
 
-import type { Campaign, Card, LondonDate } from "@/domain/types";
+import type { Campaign, Card, CalendarDate } from "@/domain/types";
 
 export type WalletKind = "apple" | "google";
 
@@ -26,7 +26,7 @@ export type PassSubject = {
   customerName: string;
   venueName: string;
   /** London dates of the approved visits, oldest first, for the visit list on the pass. */
-  approvedDates: LondonDate[];
+  approvedDates: CalendarDate[];
 };
 
 export interface WalletProvider {

@@ -18,6 +18,7 @@ const demoStaff: StaffMember = {
   venueId: "venue-1",
   venueSlug: "welling",
   venueName: "Welling",
+  venueTimeZone: "Europe/London",
 };
 
 function mockClient(over: {

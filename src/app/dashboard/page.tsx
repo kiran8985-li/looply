@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
 import { scopeOf } from "@/ports/auth";
-import { londonDate } from "@/domain/london";
+import { localDate } from "@/domain/calendar";
 import { waitedFor } from "@/domain/waiting";
 import { PendingList } from "./PendingList";
 import { ScanPanel } from "./ScanPanel";
@@ -14,7 +14,7 @@ export default async function TodayPage() {
   const staff = await auth.currentStaff();
   if (!staff) redirect("/sign-in");
 
-  const today = londonDate(clock.now());
+  const today = localDate(clock.now(), staff.venueTimeZone);
   const [pending, totals] = await Promise.all([
     visits.pending(scopeOf(staff), staff.venueSlug),
     dashboard.todayTotals(scopeOf(staff), staff.venueSlug, today),

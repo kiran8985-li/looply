@@ -12,7 +12,7 @@ type Row = {
   organisationId: string;
   venueId: string;
   organisation: { name: string };
-  venue: { slug: string; name: string };
+  venue: { slug: string; name: string; timeZone: string };
 };
 
 function toStaff(row: Row): StaffMember {
@@ -27,6 +27,7 @@ function toStaff(row: Row): StaffMember {
     venueId: row.venueId,
     venueSlug: row.venue.slug,
     venueName: row.venue.name,
+    venueTimeZone: row.venue.timeZone,
   };
 }
 

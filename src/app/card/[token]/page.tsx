@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getContainer } from "@/config/container";
 import { stampLabelsFor } from "@/domain/campaign";
-import { formatLondon } from "@/domain/london";
+import { formatLocal } from "@/domain/calendar";
 import { cardStatusFor, stampsLabel, stampsRemaining } from "@/domain/stamp-rules";
 import { isGoogleWalletEnabled } from "@/config/features";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -119,7 +119,7 @@ export default async function CardPage({ params, searchParams }: Props) {
           <ol className="mt-2 space-y-1 text-sm text-merkur-deep/80">
             {approved.map((visit, index) => (
               <li key={visit.id}>
-                Stamp {index + 1} · {visit.decidedAt ? formatLondon(visit.decidedAt) : visit.approvedDate}
+                Stamp {index + 1} · {visit.decidedAt ? formatLocal(visit.decidedAt, venue.timeZone) : visit.approvedDate}
               </li>
             ))}
           </ol>
@@ -128,7 +128,7 @@ export default async function CardPage({ params, searchParams }: Props) {
 
       <footer className="mt-8 space-y-2 border-t border-merkur-deep/10 pt-4">
         <p className="text-xs text-merkur-deep/70">
-          Campaign {formatLondon(campaign.startsAt)} to {formatLondon(campaign.endsAt)}. Staff check
+          Campaign {formatLocal(campaign.startsAt, venue.timeZone)} to {formatLocal(campaign.endsAt, venue.timeZone)}. Staff check
           ID at the door.
         </p>
         <Disclaimer text={organisation.disclaimer} />

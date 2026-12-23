@@ -8,7 +8,7 @@ import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { scopeOf } from "@/ports/auth";
 import { exportFilename, toCsv } from "@/domain/services/export-csv";
-import { formatLondon } from "@/domain/london";
+import { formatLocal } from "@/domain/calendar";
 
 export const runtime = "nodejs";
 
@@ -28,6 +28,8 @@ export async function GET(request: NextRequest) {
   if (!what.success) return NextResponse.json({ error: "Unknown export." }, { status: 400 });
 
   const now = clock.now();
+  // Times are shown in the venue's own zone, the same one the stamp rules measure days in.
+  const timeZone = staff.venueTimeZone;
   let csv: string;
   let rowCount: number;
 
@@ -42,9 +44,9 @@ export async function GET(request: NextRequest) {
         row.mobile,
         row.stamps,
         row.status,
-        formatLondon(row.registeredAt),
-        formatLondon(row.consentAt),
-        row.lastStampAt ? formatLondon(row.lastStampAt) : "",
+        formatLocal(row.registeredAt, timeZone),
+        formatLocal(row.consentAt, timeZone),
+        row.lastStampAt ? formatLocal(row.lastStampAt, timeZone) : "",
       ]),
     );
   } else {
@@ -57,8 +59,8 @@ export async function GET(request: NextRequest) {
         row.customerName,
         row.source,
         row.status,
-        formatLondon(row.requestedAt),
-        row.decidedAt ? formatLondon(row.decidedAt) : "",
+        formatLocal(row.requestedAt, timeZone),
+        row.decidedAt ? formatLocal(row.decidedAt, timeZone) : "",
         row.approvedDate ?? "",
         row.staffName ?? "",
         row.idChecked ? "yes" : "no",

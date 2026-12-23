@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
 import { scopeOf } from "@/ports/auth";
-import { formatLondon } from "@/domain/london";
+import { formatLocal } from "@/domain/calendar";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +59,7 @@ export default async function CustomersPage({
                   </p>
                   <p className="mt-1 text-xs text-merkur-deep/60">
                     {customer.lastVisitAt
-                      ? `Last stamp ${formatLondon(customer.lastVisitAt)}`
+                      ? `Last stamp ${formatLocal(customer.lastVisitAt, staff.venueTimeZone)}`
                       : "No stamps yet"}
                     {customer.pending > 0 ? ` · ${customer.pending} waiting for approval` : ""}
                   </p>

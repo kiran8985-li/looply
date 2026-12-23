@@ -49,6 +49,18 @@ enum Sector {
   @@map("sector")
 }
 
+/// Why a stamp balance moved.
+enum LedgerKind {
+  /// A staff member approved a visit: +1.
+  stamp
+  /// A manager voided a stamp given by mistake: -1. The original entry is never touched.
+  reversal
+  /// A reward was handed over: the full card is spent.
+  redemption
+
+  @@map("ledger_kind")
+}
+
 enum StaffRole {
   staff
   manager
@@ -149,6 +161,7 @@ model Card {
   customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
   campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   visits     Visit[]
+  ledger     StampLedgerEntry[]
   redemptions Redemption[]
   devices    AppleDevice[]
   walletSyncFailures WalletSyncFailure[]
@@ -177,6 +190,37 @@ model Redemption {
   @@unique([cardId, completedAt])
   @@index([redeemedAt])
   @@map("redemptions")
+}
+
+/// Every movement of a card's stamp balance, in order.
+///
+/// This is the record of what happened; `cards.stamps` is a cache of the latest `balanceAfter`,
+/// kept in the same transaction. Nothing here is ever updated or deleted — a correction is a new
+/// entry with a negative delta — and the database enforces that with triggers, so the answer to
+/// "how did this card reach three stamps" cannot be rewritten afterwards.
+model StampLedgerEntry {
+  id           String      @id @default(uuid()) @db.Uuid
+  cardId       String      @map("card_id") @db.Uuid
+  /// +1 for a stamp, -1 for a reversal, negative for a redemption.
+  delta        Int
+  /// The balance once this entry is applied. Checked against the previous entry by a trigger.
+  balanceAfter Int         @map("balance_after")
+  kind         LedgerKind
+  /// The visit that earned or lost the stamp, where there is one.
+  visitId      String?     @map("visit_id") @db.Uuid
+  /// The reward this spent the card on, where there is one.
+  redemptionId String?     @map("redemption_id") @db.Uuid
+  staffId      String?     @map("staff_id") @db.Uuid
+  /// The venue-local date of a stamp, copied from the visit so the ledger reads on its own.
+  localDate    DateTime?   @map("local_date") @db.Date
+  reason       String?
+  at           DateTime    @default(now()) @db.Timestamptz(3)
+  card         Card        @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  staff        Staff?      @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@index([cardId, at])
+  @@index([at])
+  @@map("stamp_ledger")
 }
 
 model Visit {
@@ -213,6 +257,7 @@ model Staff {
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   venue          Venue        @relation(fields: [venueId], references: [id], onDelete: Restrict)
   visits      Visit[]
+  ledger      StampLedgerEntry[]
   redemptions Redemption[]
   auditLog    AuditLog[]
   sessions    StaffSession[]

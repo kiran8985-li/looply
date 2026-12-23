@@ -255,17 +255,36 @@ async function main() {
     status: "completed" as const,
     completedAt: new Date(),
   };
+  /** Six stamps on six consecutive days, so the ledger explains the count it shows. */
+  async function writeFullHistory(cardId: string, stampCount: number) {
+    await prisma.stampLedgerEntry.deleteMany({ where: { cardId } });
+    for (let i = 0; i < stampCount; i += 1) {
+      const at = new Date(now.getTime() - (stampCount - i) * dayMs);
+      await prisma.stampLedgerEntry.create({
+        data: {
+          cardId,
+          delta: 1,
+          balanceAfter: i + 1,
+          kind: "stamp",
+          localDate: new Date(at.toISOString().slice(0, 10)),
+          at,
+        },
+      });
+    }
+  }
+
   if (existingFull) {
     await prisma.redemption.deleteMany({ where: { cardId: existingFull.id } });
     await prisma.card.update({
       where: { id: existingFull.id },
       data: { ...fullState, campaignId: rewardCampaign.id },
     });
+    await writeFullHistory(existingFull.id, rewardCampaign.stampCount);
   } else {
     const customer = await prisma.customer.create({
       data: { fullName: "Demo Full", mobile: "+447700900500", consentAt: new Date() },
     });
-    await prisma.card.create({
+    const created = await prisma.card.create({
       data: {
         customerId: customer.id,
         campaignId: rewardCampaign.id,
@@ -274,6 +293,7 @@ async function main() {
         ...fullState,
       },
     });
+    await writeFullHistory(created.id, rewardCampaign.stampCount);
   }
 
   const cards = await prisma.card.findMany({

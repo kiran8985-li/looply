@@ -15,6 +15,8 @@ import type {
   CardRepository,
   CustomerExportRow,
   HealthReport,
+  LedgerRepository,
+  LedgerRow,
   RedemptionRepository,
   RedemptionRow,
   RedemptionWrite,
@@ -276,6 +278,8 @@ export class PrismaHealthRepository implements HealthRepository {
     let appliedMigrations = 0;
     let latestMigration: string | null = null;
     let pendingWalletPushes = 0;
+    let ledgerMismatches = 0;
+    let ledgerEntries = 0;
 
     try {
       const rows = await prisma.$queryRaw<Array<{ migration_name: string }>>`
@@ -285,6 +289,21 @@ export class PrismaHealthRepository implements HealthRepository {
       appliedMigrations = rows.length;
       latestMigration = rows[0]?.migration_name ?? null;
       pendingWalletPushes = await prisma.walletSyncFailure.count();
+
+      // The ledger is the record; cards.stamps is a cache of it. If the two ever disagree,
+      // something wrote a stamp outside a transaction that also wrote its movement, and the
+      // sooner someone knows the better.
+      const mismatch = await prisma.$queryRaw<Array<{ count: bigint }>>`
+        SELECT count(*) AS count FROM (
+          SELECT c."id"
+            FROM "cards" c
+            LEFT JOIN (
+              SELECT "card_id", SUM("delta") AS total FROM "stamp_ledger" GROUP BY "card_id"
+            ) l ON l."card_id" = c."id"
+           WHERE c."stamps" <> COALESCE(l.total, 0)
+        ) disagreeing`;
+      ledgerMismatches = Number(mismatch[0]?.count ?? 0);
+      ledgerEntries = await prisma.stampLedgerEntry.count();
       databaseDetail = "Connected.";
     } catch (error) {
       // The message can name a host, never a password: the connection string is not echoed.
@@ -292,7 +311,15 @@ export class PrismaHealthRepository implements HealthRepository {
       databaseDetail = databaseDetail.slice(0, 160);
     }
 
-    return { databaseOk, databaseDetail, appliedMigrations, latestMigration, pendingWalletPushes };
+    return {
+      databaseOk,
+      databaseDetail,
+      appliedMigrations,
+      latestMigration,
+      pendingWalletPushes,
+      ledgerMismatches,
+      ledgerEntries,
+    };
   }
 }
 
@@ -478,6 +505,20 @@ export class PrismaVisitRepository implements VisitRepository {
           ...(write.completedAt ? { completedAt: write.completedAt } : {}),
         },
       });
+      // The movement joins the same transaction as the count it explains, so the two can never
+      // disagree. A trigger checks the running balance follows from the entry before it.
+      await tx.stampLedgerEntry.create({
+        data: {
+          cardId: visit.cardId,
+          delta: 1,
+          balanceAfter: write.stamps,
+          kind: "stamp",
+          visitId: visit.id,
+          staffId: write.staffId,
+          localDate: new Date(`${write.approvedDate}T00:00:00Z`),
+          at: write.decidedAt,
+        },
+      });
     });
   }
 
@@ -515,6 +556,19 @@ export class PrismaVisitRepository implements VisitRepository {
       await tx.card.update({
         where: { id: visit.cardId },
         data: { stamps: input.stamps, status: input.cardStatus },
+      });
+      // A correction is a new entry. The original stamp stays in the ledger exactly as it was.
+      await tx.stampLedgerEntry.create({
+        data: {
+          cardId: visit.cardId,
+          delta: -1,
+          balanceAfter: input.stamps,
+          kind: "reversal",
+          visitId: visit.id,
+          staffId: input.staffId,
+          reason: input.reason,
+          at: input.decidedAt,
+        },
       });
     });
   }
@@ -674,7 +728,7 @@ export class PrismaRedemptionRepository implements RedemptionRepository {
 
       // The unique index on (card_id, completed_at) refuses a second reward for the same
       // completion, however many times the button is pressed.
-      await tx.redemption.create({
+      const created = await tx.redemption.create({
         data: {
           cardId: write.cardId,
           staffId: write.staffId,
@@ -688,6 +742,18 @@ export class PrismaRedemptionRepository implements RedemptionRepository {
       await tx.card.update({
         where: { id: write.cardId },
         data: { stamps: write.stampsAfter, status: "active", completedAt: null },
+      });
+      await tx.stampLedgerEntry.create({
+        data: {
+          cardId: write.cardId,
+          delta: write.stampsAfter - write.stampsUsed,
+          balanceAfter: write.stampsAfter,
+          kind: "redemption",
+          redemptionId: created.id,
+          staffId: write.staffId,
+          reason: write.rewardLabel,
+          at: write.redeemedAt,
+        },
       });
     });
   }
@@ -707,6 +773,56 @@ export class PrismaRedemptionRepository implements RedemptionRepository {
       redeemedAt: r.redeemedAt,
       staffName: r.staff?.name ?? null,
     }));
+  }
+}
+
+export class PrismaLedgerRepository implements LedgerRepository {
+  private rows(limit: number, where: object, order: "asc" | "desc") {
+    return prisma.stampLedgerEntry.findMany({
+      where,
+      orderBy: [{ at: order }, { id: order }],
+      take: limit,
+      include: { staff: true, card: { include: { customer: true } } },
+    });
+  }
+
+  private static toRow(row: {
+    at: Date;
+    delta: number;
+    balanceAfter: number;
+    kind: "stamp" | "reversal" | "redemption";
+    localDate: Date | null;
+    reason: string | null;
+    staff: { name: string } | null;
+    card: { publicCode: string; customer: { fullName: string } };
+  }): LedgerRow {
+    return {
+      at: row.at,
+      cardCode: row.card.publicCode,
+      customerName: row.card.customer.fullName,
+      kind: row.kind,
+      delta: row.delta,
+      balanceAfter: row.balanceAfter,
+      staffName: row.staff?.name ?? null,
+      localDate: row.localDate ? row.localDate.toISOString().slice(0, 10) : null,
+      reason: row.reason,
+    };
+  }
+
+  async recent(scope: TenantScope, limit: number): Promise<LedgerRow[]> {
+    const rows = await this.rows(limit, { card: cardsInTenant(scope) }, "desc");
+    return rows.map(PrismaLedgerRepository.toRow);
+  }
+
+  async forExport(scope: TenantScope, venueSlug: string): Promise<LedgerRow[]> {
+    const rows = await this.rows(
+      20000,
+      {
+        card: { campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } } },
+      },
+      "asc",
+    );
+    return rows.map(PrismaLedgerRepository.toRow);
   }
 }
 

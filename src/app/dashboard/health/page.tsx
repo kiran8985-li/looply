@@ -84,6 +84,14 @@ export default async function HealthPage() {
           : `${report.pendingWalletPushes} pass update(s) failed and are waiting. Run pnpm wallet:retry.`,
     },
     {
+      label: "Stamp ledger",
+      state: report.ledgerMismatches === 0 ? "ok" : "bad",
+      detail:
+        report.ledgerMismatches === 0
+          ? `${report.ledgerEntries} movements recorded, and every card's count matches its ledger.`
+          : `${report.ledgerMismatches} card(s) hold a count that their ledger does not explain.`,
+    },
+    {
       label: "Venue time zone",
       state: "ok",
       detail: `${me.venueTimeZone} — “one stamp per day” is counted from midnight here.`,

@@ -58,6 +58,11 @@ describeDb("database-level rules", () => {
 
   afterAll(async () => {
     if (!prisma) return;
+    // The ledger refuses deletes by design, so the test's own rows come out with the trigger
+    // lifted for exactly that statement.
+    await prisma.$executeRawUnsafe('ALTER TABLE "stamp_ledger" DISABLE TRIGGER "stamp_ledger_no_delete"');
+    await prisma.stampLedgerEntry.deleteMany({ where: { card: { campaignId } } });
+    await prisma.$executeRawUnsafe('ALTER TABLE "stamp_ledger" ENABLE TRIGGER "stamp_ledger_no_delete"');
     await prisma.visit.deleteMany({ where: { card: { campaignId } } });
     await prisma.card.deleteMany({ where: { campaignId } });
     await prisma.campaign.deleteMany({ where: { id: campaignId } });
@@ -235,6 +240,112 @@ describeDb("database-level rules", () => {
 
     expect(await prisma.venue.findUnique({ where: { id: venue.id } })).toBeNull();
     await prisma.customer.deleteMany({ where: { id: customer.id } });
+  });
+
+  describe("the stamp ledger is a record, not a working total", () => {
+    async function freshCard(): Promise<string> {
+      const suffix = randomUUID().slice(0, 8);
+      const customer = await prisma.customer.create({
+        data: { fullName: "Demo Ledger", mobile: `+4477001${suffix.slice(0, 5)}`, consentAt: new Date() },
+      });
+      const card = await prisma.card.create({
+        data: { customerId: customer.id, campaignId, publicCode: `LDG-${suffix}`, token: token() },
+      });
+      return card.id;
+    }
+
+    it("accepts entries whose balance follows from the one before", async () => {
+      const cardId = await freshCard();
+      for (let i = 1; i <= 3; i += 1) {
+        await prisma.stampLedgerEntry.create({
+          data: { cardId, delta: 1, balanceAfter: i, kind: "stamp", at: new Date(2026, 11, i) },
+        });
+      }
+      const total = await prisma.stampLedgerEntry.aggregate({
+        where: { cardId },
+        _sum: { delta: true },
+      });
+      expect(total._sum.delta).toBe(3);
+    });
+
+    it("refuses a balance that does not follow", async () => {
+      const cardId = await freshCard();
+      await prisma.stampLedgerEntry.create({
+        data: { cardId, delta: 1, balanceAfter: 1, kind: "stamp", at: new Date(2026, 11, 1) },
+      });
+      await expect(
+        prisma.stampLedgerEntry.create({
+          data: { cardId, delta: 1, balanceAfter: 9, kind: "stamp", at: new Date(2026, 11, 2) },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it("refuses an entry that moves nothing", async () => {
+      const cardId = await freshCard();
+      await expect(
+        prisma.stampLedgerEntry.create({
+          data: { cardId, delta: 0, balanceAfter: 0, kind: "stamp", at: new Date() },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it("refuses a balance below zero", async () => {
+      const cardId = await freshCard();
+      await expect(
+        prisma.stampLedgerEntry.create({
+          data: { cardId, delta: -1, balanceAfter: -1, kind: "reversal", at: new Date() },
+        }),
+      ).rejects.toThrow();
+    });
+
+    /** The point of the whole table: history cannot be rewritten after the fact. */
+    it("refuses to change an entry that has been written", async () => {
+      const cardId = await freshCard();
+      const entry = await prisma.stampLedgerEntry.create({
+        data: { cardId, delta: 1, balanceAfter: 1, kind: "stamp", at: new Date() },
+      });
+      await expect(
+        prisma.stampLedgerEntry.update({ where: { id: entry.id }, data: { delta: 5 } }),
+      ).rejects.toThrow();
+    });
+
+    it("refuses to delete an entry that has been written", async () => {
+      const cardId = await freshCard();
+      const entry = await prisma.stampLedgerEntry.create({
+        data: { cardId, delta: 1, balanceAfter: 1, kind: "stamp", at: new Date() },
+      });
+      await expect(
+        prisma.stampLedgerEntry.delete({ where: { id: entry.id } }),
+      ).rejects.toThrow();
+    });
+
+    it("records a correction as its own entry, leaving the original alone", async () => {
+      const cardId = await freshCard();
+      const original = await prisma.stampLedgerEntry.create({
+        data: { cardId, delta: 1, balanceAfter: 1, kind: "stamp", at: new Date(2026, 11, 1) },
+      });
+      await prisma.stampLedgerEntry.create({
+        data: {
+          cardId,
+          delta: -1,
+          balanceAfter: 0,
+          kind: "reversal",
+          reason: "Stamped the wrong card",
+          at: new Date(2026, 11, 2),
+        },
+      });
+
+      const entries = await prisma.stampLedgerEntry.findMany({
+        where: { cardId },
+        orderBy: { at: "asc" },
+      });
+      expect(entries).toHaveLength(2);
+      // The stamp still says what it always said.
+      expect(entries[0]?.id).toBe(original.id);
+      expect(entries[0]?.delta).toBe(1);
+      expect(entries[1]?.reason).toBe("Stamped the wrong card");
+      expect(entries.reduce((sum, e) => sum + e.delta, 0)).toBe(0);
+    });
   });
 
   it("refuses a campaign whose dates run backwards", async () => {

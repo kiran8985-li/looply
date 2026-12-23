@@ -39,6 +39,22 @@ export default async function ExportPage() {
         </a>
 
         <a
+          href="/api/export?what=ledger"
+          className="flex items-center justify-between rounded-xl bg-white p-4 shadow-sm"
+        >
+          <span>
+            <span className="block text-base font-bold">Stamp ledger</span>
+            <span className="block text-sm text-merkur-deep/70">
+              Every movement of every card, in order, with the running balance. Corrections appear
+              as their own entries; nothing is ever rewritten.
+            </span>
+          </span>
+          <span className="rounded-xl bg-merkur-deep px-4 py-2.5 text-sm font-bold text-white">
+            Download
+          </span>
+        </a>
+
+        <a
           href="/api/export?what=visits"
           className="flex items-center justify-between rounded-xl bg-white p-4 shadow-sm"
         >

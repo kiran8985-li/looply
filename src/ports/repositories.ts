@@ -198,7 +198,29 @@ export type HealthReport = {
   appliedMigrations: number;
   latestMigration: string | null;
   pendingWalletPushes: number;
+  /** Cards whose stamp count disagrees with their ledger. Expected to be zero, always. */
+  ledgerMismatches: number;
+  ledgerEntries: number;
 };
+
+export type LedgerRow = {
+  at: Date;
+  cardCode: string;
+  customerName: string;
+  kind: "stamp" | "reversal" | "redemption";
+  delta: number;
+  balanceAfter: number;
+  staffName: string | null;
+  localDate: CalendarDate | null;
+  reason: string | null;
+};
+
+export interface LedgerRepository {
+  /** Every movement for the tenant, newest first. */
+  recent(scope: TenantScope, limit: number): Promise<LedgerRow[]>;
+  /** The whole ledger for an export, oldest first so it reads as a statement. */
+  forExport(scope: TenantScope, venueSlug: string): Promise<LedgerRow[]>;
+}
 
 export interface HealthRepository {
   check(): Promise<HealthReport>;

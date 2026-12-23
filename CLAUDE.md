@@ -142,7 +142,7 @@ docs/decisions.md       # architecture decision log
 ## 5. Data model
 
 Every row that belongs to a tenant reaches its `organisation` through `venue`. Nothing customer-
-facing may be read without a tenant in scope — see rule 10.
+facing may be read without a tenant in scope — see rule 12.
 
 | Table | Key columns |
 | --- | --- |
@@ -152,6 +152,7 @@ facing may be read without a tenant in scope — see rule 10.
 | `customers` | id, full_name, mobile, consent_at, created_at |
 | `cards` | id, customer_id, campaign_id, public_code (e.g. `WEL-0001`), token (random 128-bit, unique), status (active / completed / expired), stamps, completed_at, updated_at |
 | `redemptions` | id, card_id, staff_id, reward_label, stamps_used, completed_at, redeemed_at — one per completion |
+| `stamp_ledger` | id, card_id, delta, balance_after, kind (stamp / reversal / redemption), visit_id, redemption_id, staff_id, local_date, reason, at — **append-only** |
 | `visits` | id, card_id, source (nfc / qr / staff_scan), status (pending / approved / rejected / voided), requested_at, decided_at, staff_id, id_checked, reason |
 | `staff` | id, auth_user_id, name, email, role (staff / manager), organisation_id, venue_id |
 | `apple_devices` | device_library_id, push_token, card_id (unique pair device + card) |
@@ -168,7 +169,8 @@ uses `£5 Cash Match`, `Stamp only`, `£5 Cash Match`, `Stamp only`, `£10 Cash 
    (unique index on card + the local date of approval). Never UTC, and never London's day for a
    venue that is not in London: see `src/domain/calendar.ts`.
 3. `stamps` never exceeds the campaign's `stamp_count`. At the last stamp the card becomes
-   `completed` and records `completed_at`.
+   `completed` and records `completed_at`. `stamps` is a **cache of the ledger**, written in the
+   same transaction as the movement that explains it — see rule 11.
 4. No approvals before `starts_at` or after `ends_at`. After the end date the card shows `expired`.
 5. Approval and the stamp increment happen in **one transaction**, so double taps cannot add two stamps.
 6. Voiding a stamp is manager-only, needs a reason, and is written to `audit_log`.
@@ -178,7 +180,11 @@ uses `£5 Cash Match`, `Stamp only`, `£5 Cash Match`, `Stamp only`, `£10 Cash 
 9. A reward is handed over only for a card that actually filled up, once per completion (unique
    index on card + completion), and **never at all for a tenant whose sector is
    `gambling_betting`**. That is not a setting a manager can change.
-10. **No tenant ever sees another tenant's data.** Every read and write of customer, card, visit or
+11. **The stamp ledger is append-only.** Every movement of a card's balance is an entry with a
+   running balance; nothing is ever updated or deleted, and triggers enforce that. A correction
+   is a new entry with a negative delta. The system check reports any card whose count its
+   ledger does not explain, and that number is expected to be zero for ever.
+12. **No tenant ever sees another tenant's data.** Every read and write of customer, card, visit or
    campaign data is scoped to one organisation, enforced in the repository layer rather than
    remembered at each call site. A missing scope is not a bug to fix later; it is the one failure
    that ends the product. Every repository that touches tenant data gets a test that tries to read

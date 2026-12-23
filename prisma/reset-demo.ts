@@ -35,6 +35,7 @@ async function main() {
   const cardIds = cards.map((c) => c.id);
   const customerIds = [...new Set(cards.map((c) => c.customerId))];
 
+  await prisma.stampLedgerEntry.deleteMany({ where: { cardId: { in: cardIds } } });
   await prisma.redemption.deleteMany({ where: { cardId: { in: cardIds } } });
   await prisma.visit.deleteMany({ where: { cardId: { in: cardIds } } });
   await prisma.card.deleteMany({ where: { id: { in: cardIds } } });

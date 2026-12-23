@@ -12,7 +12,7 @@ import { formatLocal } from "@/domain/calendar";
 
 export const runtime = "nodejs";
 
-const whatSchema = z.enum(["customers", "visits"]);
+const whatSchema = z.enum(["customers", "visits", "ledger"]);
 
 export async function GET(request: NextRequest) {
   const { auth, dashboard, auditLog, clock } = getContainer();
@@ -47,6 +47,23 @@ export async function GET(request: NextRequest) {
         formatLocal(row.registeredAt, timeZone),
         formatLocal(row.consentAt, timeZone),
         row.lastStampAt ? formatLocal(row.lastStampAt, timeZone) : "",
+      ]),
+    );
+  } else if (what.data === "ledger") {
+    const rows = await getContainer().ledger.forExport(scopeOf(staff), staff.venueSlug);
+    rowCount = rows.length;
+    csv = toCsv(
+      ["When", "Card code", "Name", "Movement", "Change", "Balance after", "Local date", "Staff", "Note"],
+      rows.map((row) => [
+        formatLocal(row.at, timeZone),
+        row.cardCode,
+        row.customerName,
+        row.kind,
+        row.delta > 0 ? `+${row.delta}` : String(row.delta),
+        row.balanceAfter,
+        row.localDate ?? "",
+        row.staffName ?? "",
+        row.reason ?? "",
       ]),
     );
   } else {

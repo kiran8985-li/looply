@@ -152,6 +152,24 @@ test.describe("export", () => {
     expect(body(await response.text())).toContain("ID checked");
   });
 
+  test("a manager downloads the stamp ledger, with a running balance", async ({ page }) => {
+    await signIn(page, "demo.rae@example.invalid");
+    const response = await page.request.get("/api/export?what=ledger");
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-disposition"]).toContain("ledger");
+
+    const lines = (await response.text()).split("\r\n");
+    expect(lines[0]).toBe(
+      "When,Card code,Name,Movement,Change,Balance after,Local date,Staff,Note",
+    );
+    // The seeded full card's six stamps read as a statement: +1 each, balance climbing to six.
+    // The "When" column is quoted and holds a comma, so these match on shape, not on a split.
+    const full = lines.filter((line) => line.includes("DEM-FULL"));
+    expect(full).toHaveLength(6);
+    expect(full[0]).toMatch(/DEM-FULL,Demo Full,stamp,'\+1,1,/);
+    expect(full[5]).toMatch(/DEM-FULL,Demo Full,stamp,'\+1,6,/);
+  });
+
   test("an unknown export is refused", async ({ page }) => {
     await signIn(page, "demo.pat@example.invalid");
     const response = await page.request.get("/api/export?what=everything", { maxRedirects: 0 });

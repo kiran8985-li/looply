@@ -69,4 +69,10 @@
 | 2026-12-23 | A database trigger refuses a redemption against a card that is not full | The rule that matters most should not depend on the code being right |
 | 2026-12-23 | Redeeming empties the card instead of closing it; the visits stay | The customer starts the next card, and the history of how every stamp was earned survives the reward |
 | 2026-12-23 | The reward demo lives in its own venue, `demo-rewards` | A full card raises the campaign's "highest stamps held", which correctly stops a manager shortening it — so keeping it in the main demo venue blocked the Campaign screen's own demo |
+| 2026-12-23 | An append-only `stamp_ledger`: `cards.stamps` becomes a cache of it, written in the same transaction | From the architecture review. Every movement is recorded in order with a running balance, so "how did this card reach three stamps" always has an answer that cannot be rewritten |
+| 2026-12-23 | Triggers refuse any UPDATE or DELETE on a ledger entry | Append-only as a property of the database, not a convention in the code. A correction is a new entry with a negative delta; the original stays exactly as it was written |
+| 2026-12-23 | A trigger checks each entry's balance follows from the one before, refuses a zero movement and refuses a negative balance | The running-balance column cannot drift from the entries it summarises |
+| 2026-12-23 | The migration backfills the ledger from existing approved visits and redemptions | No card's history starts blank, and the result reads as it would have if the ledger had always been there |
+| 2026-12-23 | The system check reports cards whose count disagrees with their ledger | The number should be zero for ever. If it is not, something wrote a stamp outside a transaction that also wrote its movement |
+| 2026-12-23 | A third export: the stamp ledger, oldest first, with the running balance | What a manager or an auditor actually wants when a customer disputes a count |
 

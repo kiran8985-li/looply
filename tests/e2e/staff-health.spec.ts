@@ -140,3 +140,26 @@ test.describe("system check", () => {
     await expect(page.getByText(/Only a manager can see the system check/i)).toBeVisible();
   });
 });
+
+test.describe("the outbox drain endpoint", () => {
+  test("is off, not open, when no CRON_SECRET is set", async ({ request }) => {
+    // The dev server runs without one, so the route must refuse rather than do work for anyone
+    // who finds the address.
+    const response = await request.post("/api/outbox/drain", { maxRedirects: 0 });
+    expect(response.status()).toBe(404);
+  });
+
+  test("refuses a wrong secret", async ({ request }) => {
+    const response = await request.post("/api/outbox/drain", {
+      headers: { authorization: "Bearer not-the-secret" },
+      maxRedirects: 0,
+    });
+    // 404 while unconfigured, 401 once it is; either way it does no work.
+    expect([401, 404]).toContain(response.status());
+  });
+
+  test("is not reachable by GET", async ({ request }) => {
+    const response = await request.get("/api/outbox/drain", { maxRedirects: 0 });
+    expect(response.status()).toBe(405);
+  });
+});

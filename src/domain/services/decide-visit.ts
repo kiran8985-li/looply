@@ -20,21 +20,22 @@ import { scopeOf } from "@/ports/auth";
 import type { StaffMember } from "@/ports/auth";
 import type {
   AuditLogRepository,
+  OutboxRepository,
   CardRepository,
   CardView,
   VisitRepository,
 } from "@/ports/repositories";
-import type { WalletProvider, WalletSyncQueue } from "@/ports/wallet";
+import type { WalletProvider } from "@/ports/wallet";
 import type { Sleep } from "../retry";
-import { pushToWallets } from "./wallet-push";
+import { queueWalletSync } from "./wallet-push";
 
 export type DecideDeps = {
   cards: CardRepository;
   visits: VisitRepository;
   auditLog: AuditLogRepository;
   wallets: WalletProvider[];
-  /** Where a Wallet push that still fails after its retries is remembered. */
-  walletSync: WalletSyncQueue;
+  /** Work to do after the transaction, written inside it. */
+  outbox: OutboxRepository;
   clock: Clock;
   /** Replaced in tests so the retry backoff never waits on a real timer. */
   sleep?: Sleep;
@@ -107,17 +108,8 @@ export async function approveVisit(
     at: now,
   });
 
-  await pushToWallets(
-    deps,
-    view,
-    {
-      stamps: outcome.stamps,
-      status: outcome.cardStatus,
-      // The view was read before the approval, so today's stamp is not in it yet.
-      approvedDates: [...view.approvedDates, outcome.approvedDate],
-    },
-    outcome.changeMessage,
-  );
+  // Queued, not pushed: the drain reads the card as it now stands.
+  await queueWalletSync(deps, view.card.id);
 
   return {
     ok: true,
@@ -250,17 +242,7 @@ export async function voidStamp(
     at: now,
   });
 
-  // The pass must lose the voided stamp too, or it would show a stamp the card no longer has.
-  const voidedDate = found.visit.approvedDate;
-  await pushToWallets(
-    deps,
-    found.view,
-    {
-      stamps: outcome.stamps,
-      status: outcome.cardStatus,
-      approvedDates: found.view.approvedDates.filter((date) => date !== voidedDate),
-    },
-    `Stamp removed: ${outcome.stamps} of ${found.view.campaign.stampCount}`,
-  );
+  // The pass must lose the voided stamp too, or it would show one the card no longer has.
+  await queueWalletSync(deps, found.view.card.id);
   return { ok: true, message: "Stamp voided." };
 }

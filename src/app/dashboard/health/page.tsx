@@ -76,12 +76,16 @@ export default async function HealthPage() {
         : "Not switched on. The web card carries the stamps on its own.",
     },
     {
-      label: "Wallet catch-up",
-      state: report.pendingWalletPushes === 0 ? "ok" : "bad",
+      label: "Background work",
+      state: report.outboxFailed > 0 ? "bad" : "ok",
       detail:
-        report.pendingWalletPushes === 0
-          ? "No passes are waiting to be brought up to date."
-          : `${report.pendingWalletPushes} pass update(s) failed and are waiting. Run pnpm wallet:retry.`,
+        report.outboxFailed > 0
+          ? `${report.outboxFailed} job(s) were given up on after repeated failures. ` +
+            `${report.outboxPending} still waiting.`
+          : report.outboxPending === 0
+            ? "Nothing waiting. Wallet passes are up to date."
+            : `${report.outboxPending} waiting, ${report.outboxDueNow} due now. ` +
+              "A drain picks these up; run pnpm outbox:drain if none is scheduled.",
     },
     {
       label: "Stamp ledger",

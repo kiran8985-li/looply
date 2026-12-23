@@ -50,6 +50,17 @@ enum Sector {
 }
 
 /// Why a stamp balance moved.
+enum OutboxStatus {
+  /// Waiting to be handled, or waiting for its backoff to expire.
+  pending
+  /// Handled.
+  done
+  /// Given up on after too many attempts. Shown on the system check.
+  failed
+
+  @@map("outbox_status")
+}
+
 enum LedgerKind {
   /// A staff member approved a visit: +1.
   stamp
@@ -164,7 +175,6 @@ model Card {
   ledger     StampLedgerEntry[]
   redemptions Redemption[]
   devices    AppleDevice[]
-  walletSyncFailures WalletSyncFailure[]
 
   @@unique([customerId, campaignId])
   @@index([campaignId])
@@ -295,25 +305,32 @@ model AppleDevice {
   @@map("apple_devices")
 }
 
-/// A Wallet push that still failed after its retries. One row per card and Wallet; a later
-/// run pushes the card's CURRENT state from the database (never a stored copy) and deletes the
-/// row, so the pass catches up even if no further stamp is ever approved.
-model WalletSyncFailure {
-  id            String   @id @default(uuid()) @db.Uuid
-  cardId        String   @map("card_id") @db.Uuid
-  /// "apple" or "google".
-  wallet        String
-  /// How many times a push for this card and Wallet has failed in total.
-  attempts      Int      @default(1)
-  /// A short error message. Never a token, key or customer detail.
-  lastError     String   @map("last_error")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  lastAttemptAt DateTime @default(now()) @map("last_attempt_at") @db.Timestamptz(3)
-  card          Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+/// Work to do outside the transaction that caused it.
+///
+/// The event is written in the SAME transaction as the change it describes, which is the whole
+/// point: if the process dies a moment after the commit, the work is still recorded. Anything
+/// that tried to do it after the commit instead would simply lose it.
+///
+/// A drain claims rows with FOR UPDATE SKIP LOCKED, so two workers never take the same one.
+model OutboxEvent {
+  id          String       @id @default(uuid()) @db.Uuid
+  /// What to do, e.g. "wallet.sync". Handlers are registered by this.
+  type        String
+  /// At most one PENDING event per key, so ten stamps in a day do not queue ten pushes.
+  /// Null means never coalesced.
+  dedupeKey   String?      @map("dedupe_key")
+  payload     Json
+  status      OutboxStatus @default(pending)
+  attempts    Int          @default(0)
+  /// Not before this. Backoff pushes it forward after each failure.
+  availableAt DateTime     @default(now()) @map("available_at") @db.Timestamptz(3)
+  lastError   String?      @map("last_error")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt DateTime?    @map("processed_at") @db.Timestamptz(3)
 
-  @@unique([cardId, wallet])
-  @@index([lastAttemptAt])
-  @@map("wallet_sync_failures")
+  @@index([status, availableAt])
+  @@index([type, status])
+  @@map("outbox_events")
 }
 
 model AuditLog {

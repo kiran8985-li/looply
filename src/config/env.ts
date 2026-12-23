@@ -19,6 +19,10 @@ const schema = z.object({
    */
   JOIN_RATE_LIMIT_PER_10_MIN: z.coerce.number().int().positive().max(100000).default(60),
   /**
+   * Lets a scheduler call /api/outbox/drain. Without it the endpoint is off, not open.
+   */
+  CRON_SECRET: z.string().min(16).optional(),
+  /**
    * Runs this deployment as a public demo: anyone can sign up and is signed in without a
    * password. For showing the product, never for a venue holding real customers. Off unless
    * set to "true", and the app says so on every screen when it is on.

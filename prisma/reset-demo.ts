@@ -35,7 +35,18 @@ async function main() {
   const cardIds = cards.map((c) => c.id);
   const customerIds = [...new Set(cards.map((c) => c.customerId))];
 
-  await prisma.stampLedgerEntry.deleteMany({ where: { cardId: { in: cardIds } } });
+  // The ledger refuses deletes, by design. This is a demo-data tool, so it lifts that guard for
+  // exactly this statement and puts it straight back. Nothing in the app can do this.
+  await prisma.$executeRawUnsafe(
+    'ALTER TABLE "stamp_ledger" DISABLE TRIGGER "stamp_ledger_no_delete"',
+  );
+  try {
+    await prisma.stampLedgerEntry.deleteMany({ where: { cardId: { in: cardIds } } });
+  } finally {
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "stamp_ledger" ENABLE TRIGGER "stamp_ledger_no_delete"',
+    );
+  }
   await prisma.redemption.deleteMany({ where: { cardId: { in: cardIds } } });
   await prisma.visit.deleteMany({ where: { cardId: { in: cardIds } } });
   await prisma.card.deleteMany({ where: { id: { in: cardIds } } });

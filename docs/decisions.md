@@ -75,4 +75,11 @@
 | 2026-12-23 | The migration backfills the ledger from existing approved visits and redemptions | No card's history starts blank, and the result reads as it would have if the ledger had always been there |
 | 2026-12-23 | The system check reports cards whose count disagrees with their ledger | The number should be zero for ever. If it is not, something wrote a stamp outside a transaction that also wrote its movement |
 | 2026-12-23 | A third export: the stamp ledger, oldest first, with the running balance | What a manager or an auditor actually wants when a customer disputes a count |
+| 2026-12-24 | A general `outbox_events` table replaces the wallet-specific queue; the event is written inside the transaction that caused it | From the architecture review. Recording the work after the commit, as the old code did, loses it if the process stops in between. The migration carries existing queued pushes across and drops `wallet_sync_failures` |
+| 2026-12-24 | A partial unique index keeps at most one PENDING event per dedupe key | Ten stamps on one card queue one Wallet push, not ten: they all mean "this pass is out of date" |
+| 2026-12-24 | The drain claims rows with `FOR UPDATE SKIP LOCKED` | Two drains running at once take different work rather than the same row |
+| 2026-12-24 | Backoff of 1, 2, 4, 8, 16, 32, 60, 60 minutes, then stop and show it on the system check | Rides out an outage of a few hours without retrying for ever. A job nobody will complete should be visible |
+| 2026-12-24 | An event whose type has no handler is retried, not discarded | A deploy that removes a handler must not silently drop queued work |
+| 2026-12-24 | `/api/outbox/drain` needs `CRON_SECRET`, compared in constant time, and answers 404 when that variable is unset | An open endpoint that does work on request is a way to load the app from outside |
+| 2026-12-24 | The seed tops the demo card up by appending entries; `demo:reset` is explicit about clearing ledger rows for demo venues | Both previously tried to remove ledger rows and were refused, which is what append-only is for. Topping up is what a real correction looks like |
 

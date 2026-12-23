@@ -3,7 +3,6 @@
  * means rewriting this file and nothing above it (CLAUDE.md section 4).
  */
 
-import type { WalletKind, WalletSyncFailure, WalletSyncQueue } from "@/ports/wallet";
 import type { CardStatus, CalendarDate, Visit } from "@/domain/types";
 import { publicCardCode } from "@/domain/registration";
 import type {
@@ -17,6 +16,9 @@ import type {
   HealthReport,
   LedgerRepository,
   LedgerRow,
+  OutboxCounts,
+  OutboxEventRow,
+  OutboxRepository,
   RedemptionRepository,
   RedemptionRow,
   RedemptionWrite,
@@ -280,6 +282,9 @@ export class PrismaHealthRepository implements HealthRepository {
     let pendingWalletPushes = 0;
     let ledgerMismatches = 0;
     let ledgerEntries = 0;
+    let outboxPending = 0;
+    let outboxDueNow = 0;
+    let outboxFailed = 0;
 
     try {
       const rows = await prisma.$queryRaw<Array<{ migration_name: string }>>`
@@ -288,7 +293,13 @@ export class PrismaHealthRepository implements HealthRepository {
       databaseOk = true;
       appliedMigrations = rows.length;
       latestMigration = rows[0]?.migration_name ?? null;
-      pendingWalletPushes = await prisma.walletSyncFailure.count();
+      const now = new Date();
+      outboxPending = await prisma.outboxEvent.count({ where: { status: "pending" } });
+      outboxDueNow = await prisma.outboxEvent.count({
+        where: { status: "pending", availableAt: { lte: now } },
+      });
+      outboxFailed = await prisma.outboxEvent.count({ where: { status: "failed" } });
+      pendingWalletPushes = outboxPending;
 
       // The ledger is the record; cards.stamps is a cache of it. If the two ever disagree,
       // something wrote a stamp outside a transaction that also wrote its movement, and the
@@ -319,6 +330,9 @@ export class PrismaHealthRepository implements HealthRepository {
       pendingWalletPushes,
       ledgerMismatches,
       ledgerEntries,
+      outboxPending,
+      outboxDueNow,
+      outboxFailed,
     };
   }
 }
@@ -841,34 +855,89 @@ export class PrismaAuditLogRepository implements AuditLogRepository {
   }
 }
 
-export class PrismaWalletSyncQueue implements WalletSyncQueue {
-  async recordFailure(input: { cardId: string; wallet: WalletKind; error: string; at: Date }): Promise<void> {
-    await prisma.walletSyncFailure.upsert({
-      where: { cardId_wallet: { cardId: input.cardId, wallet: input.wallet } },
-      create: {
-        cardId: input.cardId,
-        wallet: input.wallet,
-        lastError: input.error,
-        createdAt: input.at,
-        lastAttemptAt: input.at,
-      },
-      update: { attempts: { increment: 1 }, lastError: input.error, lastAttemptAt: input.at },
+export class PrismaOutboxRepository implements OutboxRepository {
+  async enqueue(input: {
+    type: string;
+    dedupeKey: string | null;
+    payload: Record<string, unknown>;
+  }): Promise<void> {
+    try {
+      await prisma.outboxEvent.create({
+        data: {
+          type: input.type,
+          dedupeKey: input.dedupeKey,
+          payload: input.payload as object,
+        },
+      });
+    } catch (error) {
+      // The partial unique index means the same work is already waiting. That is the point of
+      // the key, so it is not an error: the pending event will read the current state anyway.
+      if (!isUniqueViolation(error)) throw error;
+    }
+  }
+
+  async claim(limit: number, now: Date): Promise<OutboxEventRow[]> {
+    return prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        Array<{ id: string; type: string; payload: unknown; attempts: number }>
+      >`
+        SELECT "id", "type", "payload", "attempts"
+          FROM "outbox_events"
+         WHERE "status" = 'pending' AND "available_at" <= ${now}
+         ORDER BY "available_at", "created_at"
+         LIMIT ${limit}
+         FOR UPDATE SKIP LOCKED`;
+      return rows.map((row) => ({
+        id: row.id,
+        type: row.type,
+        payload: (row.payload ?? {}) as Record<string, unknown>,
+        attempts: row.attempts,
+      }));
     });
   }
 
-  async clear(cardId: string, wallet: WalletKind): Promise<void> {
-    await prisma.walletSyncFailure.deleteMany({ where: { cardId, wallet } });
+  async done(id: string, at: Date): Promise<void> {
+    await prisma.outboxEvent.update({
+      where: { id },
+      data: { status: "done", processedAt: at, lastError: null },
+    });
   }
 
-  async listPending(limit: number): Promise<WalletSyncFailure[]> {
-    const rows = await prisma.walletSyncFailure.findMany({
-      orderBy: { lastAttemptAt: "asc" },
-      take: limit,
+  async retryLater(
+    id: string,
+    attempts: number,
+    nextAttemptAt: Date,
+    error: string,
+  ): Promise<void> {
+    await prisma.outboxEvent.update({
+      where: { id },
+      data: { attempts, availableAt: nextAttemptAt, lastError: error },
     });
-    return rows.map((row) => ({
-      cardId: row.cardId,
-      wallet: row.wallet as WalletKind,
-      attempts: row.attempts,
-    }));
   }
+
+  async giveUp(id: string, attempts: number, error: string, at: Date): Promise<void> {
+    await prisma.outboxEvent.update({
+      where: { id },
+      data: { status: "failed", attempts, lastError: error, processedAt: at },
+    });
+  }
+
+  async counts(now: Date): Promise<OutboxCounts> {
+    const [pending, failed, dueNow] = await Promise.all([
+      prisma.outboxEvent.count({ where: { status: "pending" } }),
+      prisma.outboxEvent.count({ where: { status: "failed" } }),
+      prisma.outboxEvent.count({ where: { status: "pending", availableAt: { lte: now } } }),
+    ]);
+    return { pending, failed, dueNow };
+  }
+}
+
+/** Prisma's unique-constraint error, without importing its error classes everywhere. */
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "P2002"
+  );
 }

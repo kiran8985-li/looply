@@ -116,8 +116,10 @@ Wallet variables set.
   Swapping Prisma, Supabase or a Wallet library must only touch its adapter folder and the wiring in
   `src/config/container.ts`.
 - Route handlers and pages stay thin: validate input (zod), call a domain service, return the result.
-- Wallet updates run **after** the database transaction commits. A Wallet failure must never undo a
-  stamp; log it and retry.
+- Wallet updates never run inside the transaction that saved the stamp: a Wallet being slow must
+  not hold a staff member at the counter, and must never roll back a stamp. What DOES go in that
+  transaction is an **outbox event** saying the pass is out of date, so the work survives the
+  process stopping a moment after the commit. A drain does it, with backoff, and stops visibly.
 
 ### Suggested layout
 
@@ -153,6 +155,7 @@ facing may be read without a tenant in scope — see rule 12.
 | `customers` | id, full_name, mobile, consent_at, created_at |
 | `cards` | id, customer_id, campaign_id, public_code (e.g. `WEL-0001`), token (random 128-bit, unique), status (active / completed / expired), stamps, completed_at, updated_at |
 | `redemptions` | id, card_id, staff_id, reward_label, stamps_used, completed_at, redeemed_at — one per completion |
+| `outbox_events` | id, type, dedupe_key, payload, status, attempts, available_at, last_error, processed_at — work written in the transaction that caused it |
 | `stamp_ledger` | id, card_id, delta, balance_after, kind (stamp / reversal / redemption), visit_id, redemption_id, staff_id, local_date, reason, at — **append-only** |
 | `visits` | id, card_id, source (nfc / qr / staff_scan), status (pending / approved / rejected / voided), requested_at, decided_at, staff_id, id_checked, reason |
 | `staff` | id, auth_user_id, name, email, role (staff / manager), organisation_id, venue_id |
@@ -271,6 +274,8 @@ pnpm test:e2e            # playwright
 pnpm lint && pnpm typecheck
 pnpm prisma migrate dev  # create/apply migrations locally
 pnpm prisma db seed      # demo venue, campaign, staff and fictional customers
+pnpm outbox:drain        # do the queued background work once
+pnpm demo:reset          # clear the demo venues only
 ```
 
 ## 11. How to work

@@ -201,6 +201,9 @@ export type HealthReport = {
   /** Cards whose stamp count disagrees with their ledger. Expected to be zero, always. */
   ledgerMismatches: number;
   ledgerEntries: number;
+  outboxPending: number;
+  outboxDueNow: number;
+  outboxFailed: number;
 };
 
 export type LedgerRow = {
@@ -374,6 +377,33 @@ export interface RedemptionRepository {
   redeem(scope: TenantScope, write: RedemptionWrite): Promise<void>;
   /** Rewards handed over across the tenant, newest first. */
   recent(scope: TenantScope, limit: number): Promise<RedemptionRow[]>;
+}
+
+export type OutboxEventRow = {
+  id: string;
+  type: string;
+  payload: Record<string, unknown>;
+  attempts: number;
+};
+
+export type OutboxCounts = { pending: number; failed: number; dueNow: number };
+
+export interface OutboxRepository {
+  /**
+   * Adds work. At most one pending event per dedupe key, so ten stamps on one card queue one
+   * Wallet push rather than ten. Written inside the transaction that caused it.
+   */
+  enqueue(input: {
+    type: string;
+    dedupeKey: string | null;
+    payload: Record<string, unknown>;
+  }): Promise<void>;
+  /** Takes up to `limit` events that are due, locked so another drain skips them. */
+  claim(limit: number, now: Date): Promise<OutboxEventRow[]>;
+  done(id: string, at: Date): Promise<void>;
+  retryLater(id: string, attempts: number, nextAttemptAt: Date, error: string): Promise<void>;
+  giveUp(id: string, attempts: number, error: string, at: Date): Promise<void>;
+  counts(now: Date): Promise<OutboxCounts>;
 }
 
 export interface AuditLogRepository {

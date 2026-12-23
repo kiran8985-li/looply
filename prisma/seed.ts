@@ -255,22 +255,47 @@ async function main() {
     status: "completed" as const,
     completedAt: new Date(),
   };
-  /** Six stamps on six consecutive days, so the ledger explains the count it shows. */
-  async function writeFullHistory(cardId: string, stampCount: number) {
-    await prisma.stampLedgerEntry.deleteMany({ where: { cardId } });
-    for (let i = 0; i < stampCount; i += 1) {
-      const at = new Date(now.getTime() - (stampCount - i) * dayMs);
+  /**
+   * Brings the demo card back up to a full one by APPENDING entries.
+   *
+   * It cannot delete the old ones: the ledger is append-only and the database refuses, which is
+   * the whole point of it. Topping up is what a real correction would look like anyway.
+   */
+  async function topUpToFull(cardId: string, stampCount: number) {
+    const held = await prisma.stampLedgerEntry.aggregate({
+      where: { cardId },
+      _sum: { delta: true },
+    });
+    let balance = held._sum.delta ?? 0;
+
+    while (balance < stampCount) {
+      const at = new Date(now.getTime() - (stampCount - balance) * dayMs);
+      balance += 1;
       await prisma.stampLedgerEntry.create({
         data: {
           cardId,
           delta: 1,
-          balanceAfter: i + 1,
+          balanceAfter: balance,
           kind: "stamp",
           localDate: new Date(at.toISOString().slice(0, 10)),
           at,
         },
       });
     }
+    while (balance > stampCount) {
+      balance -= 1;
+      await prisma.stampLedgerEntry.create({
+        data: {
+          cardId,
+          delta: -1,
+          balanceAfter: balance,
+          kind: "reversal",
+          reason: "Seed: bringing the demo card back to a full one",
+          at: new Date(now.getTime()),
+        },
+      });
+    }
+    await prisma.card.update({ where: { id: cardId }, data: { stamps: balance } });
   }
 
   if (existingFull) {
@@ -279,7 +304,7 @@ async function main() {
       where: { id: existingFull.id },
       data: { ...fullState, campaignId: rewardCampaign.id },
     });
-    await writeFullHistory(existingFull.id, rewardCampaign.stampCount);
+    await topUpToFull(existingFull.id, rewardCampaign.stampCount);
   } else {
     const customer = await prisma.customer.create({
       data: { fullName: "Demo Full", mobile: "+447700900500", consentAt: new Date() },
@@ -293,7 +318,7 @@ async function main() {
         ...fullState,
       },
     });
-    await writeFullHistory(created.id, rewardCampaign.stampCount);
+    await topUpToFull(created.id, rewardCampaign.stampCount);
   }
 
   const cards = await prisma.card.findMany({

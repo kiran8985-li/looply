@@ -27,7 +27,7 @@ function deps() {
     visits: c.visits,
     auditLog: c.auditLog,
     wallets: c.wallets,
-    walletSync: c.walletSync,
+    outbox: c.outbox,
     clock: c.clock,
   };
 }

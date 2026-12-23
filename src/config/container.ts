@@ -14,12 +14,12 @@ import {
   PrismaHealthRepository,
   PrismaStaffRepository,
   PrismaTenantStore,
-  PrismaWalletSyncQueue,
+  PrismaOutboxRepository,
   PrismaVisitRepository,
 } from "@/adapters/db/prisma/repositories";
 import { systemClock, type Clock } from "@/ports/clock";
 import { GoogleWalletProvider } from "@/adapters/wallet/google/google-wallet-provider";
-import { DisabledWalletProvider, type WalletProvider, type WalletSyncQueue } from "@/ports/wallet";
+import { DisabledWalletProvider, type WalletProvider } from "@/ports/wallet";
 import { isGoogleWalletEnabled } from "./features";
 import { newCardToken } from "@/lib/tokens";
 import { DevStaffAuth } from "@/adapters/auth/dev/dev-staff-auth";
@@ -35,6 +35,7 @@ import type {
   RegistrationStore,
   HealthRepository,
   LedgerRepository,
+  OutboxRepository,
   RedemptionRepository,
   StaffRepository,
   TenantStore,
@@ -55,7 +56,7 @@ export type Container = {
   dashboard: DashboardRepository;
   auth: StaffAuth;
   wallets: WalletProvider[];
-  walletSync: WalletSyncQueue;
+  outbox: OutboxRepository;
   clock: Clock;
   newToken: () => string;
 };
@@ -95,7 +96,7 @@ export function getContainer(): Container {
     wallets: [
       isGoogleWalletEnabled() ? new GoogleWalletProvider() : new DisabledWalletProvider("google"),
     ],
-    walletSync: new PrismaWalletSyncQueue(),
+    outbox: new PrismaOutboxRepository(),
     clock: systemClock,
     newToken: newCardToken,
   };

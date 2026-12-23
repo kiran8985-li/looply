@@ -361,17 +361,55 @@ describeDb("database-level rules", () => {
       }),
     ).rejects.toThrow();
   });
-  it("remembers a failed Wallet push once per card and Wallet, counts repeats, and clears it", async () => {
-    const { PrismaWalletSyncQueue } = await import("@/adapters/db/prisma/repositories");
-    const queue = new PrismaWalletSyncQueue();
-    const at = new Date("2026-12-28T12:00:00Z");
+  describe("the outbox", () => {
+    it("keeps at most one pending event per dedupe key", async () => {
+      const key = `wallet.sync:${randomUUID()}:google`;
+      await prisma.outboxEvent.create({
+        data: { type: "wallet.sync", dedupeKey: key, payload: { a: 1 } },
+      });
+      // Ten stamps on one card must not queue ten pushes.
+      await expect(
+        prisma.outboxEvent.create({
+          data: { type: "wallet.sync", dedupeKey: key, payload: { a: 2 } },
+        }),
+      ).rejects.toThrow();
 
-    await queue.recordFailure({ cardId, wallet: "google", error: "down", at });
-    await queue.recordFailure({ cardId, wallet: "google", error: "still down", at });
-    const mine = (await queue.listPending(500)).filter((f) => f.cardId === cardId);
-    expect(mine).toEqual([{ cardId, wallet: "google", attempts: 2 }]);
+      // Once it is done, the key is free again for the next change.
+      const first = await prisma.outboxEvent.findFirstOrThrow({ where: { dedupeKey: key } });
+      await prisma.outboxEvent.update({
+        where: { id: first.id },
+        data: { status: "done", processedAt: new Date() },
+      });
+      const second = await prisma.outboxEvent.create({
+        data: { type: "wallet.sync", dedupeKey: key, payload: { a: 3 } },
+      });
+      expect(second.status).toBe("pending");
+      await prisma.outboxEvent.deleteMany({ where: { dedupeKey: key } });
+    });
 
-    await queue.clear(cardId, "google");
-    expect((await queue.listPending(500)).filter((f) => f.cardId === cardId)).toEqual([]);
+    it("lets events without a key queue freely", async () => {
+      const made = await Promise.all(
+        [1, 2, 3].map(() =>
+          prisma.outboxEvent.create({ data: { type: "noop.test", payload: {} } }),
+        ),
+      );
+      expect(made).toHaveLength(3);
+      await prisma.outboxEvent.deleteMany({ where: { type: "noop.test" } });
+    });
+
+    it("refuses a pending event that claims to be finished", async () => {
+      await expect(
+        prisma.outboxEvent.create({
+          data: { type: "noop.test", payload: {}, processedAt: new Date() },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it("refuses a negative attempt count", async () => {
+      await expect(
+        prisma.outboxEvent.create({ data: { type: "noop.test", payload: {}, attempts: -1 } }),
+      ).rejects.toThrow();
+    });
   });
+
 });

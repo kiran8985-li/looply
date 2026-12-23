@@ -27,7 +27,7 @@ function matches(given: string, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function POST(request: NextRequest) {
+async function drain(request: NextRequest) {
   const secret = env().CRON_SECRET;
   if (!secret) {
     return NextResponse.json({ error: "The drain endpoint is not configured." }, { status: 404 });
@@ -43,4 +43,14 @@ export async function POST(request: NextRequest) {
   );
   const counts = await c.outbox.counts(c.clock.now());
   return NextResponse.json({ ...result, waiting: counts });
+}
+
+/** Vercel's scheduler calls with GET, sending CRON_SECRET as a bearer token. */
+export async function GET(request: NextRequest) {
+  return drain(request);
+}
+
+/** Anything else — a person with curl, another scheduler — uses POST. */
+export async function POST(request: NextRequest) {
+  return drain(request);
 }

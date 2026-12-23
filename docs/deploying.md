@@ -23,14 +23,13 @@ a password or a key.
 
 ## 3. Migrations
 
-Vercel does not run migrations for you. From your machine, with `DIRECT_URL` pointing at the
-Supabase database:
+The build runs them: `pnpm build` is `prisma migrate deploy && next build`, so every deploy brings
+the database up to date before the code that needs it goes live. You run nothing by hand.
 
-```bash
-pnpm prisma migrate deploy
-```
+That makes `DIRECT_URL` required at build time, not only at run time — Vercel needs both variables
+set before the first deploy, or the build fails with no tables.
 
-Then seed the venue and campaign once:
+Seed the venue and campaign once, from your machine:
 
 ```bash
 pnpm prisma db seed
@@ -56,7 +55,14 @@ seeded staff. **That sign-in refuses to run in production**: a deployed site wit
 keys has no way in at all. So before the venue opens, either add the Supabase keys and create a
 staff account per person, or keep the trial on a local machine.
 
-## 6. Not set up yet
+## 6. The daily background job
+
+`vercel.json` schedules `/api/outbox/drain` once a day at 04:00 UTC. It needs `CRON_SECRET` set to
+a long random value, which Vercel sends as a bearer token; without that variable the route answers
+404 and the schedule does nothing. Hobby plans allow one run a day — enough, because a Wallet push
+that fails is retried with backoff and most succeed on the spot.
+
+## 7. Not set up yet
 
 `pnpm wallet:retry` catches up Wallet passes whose update failed. Nothing runs it on a schedule
 yet — that needs a decision about a cron route and its secret, and Vercel's free plan only runs

@@ -158,8 +158,9 @@ test.describe("the outbox drain endpoint", () => {
     expect([401, 404]).toContain(response.status());
   });
 
-  test("is not reachable by GET", async ({ request }) => {
+  test("will not do work for a GET without the secret either", async ({ request }) => {
+    // Vercel's scheduler uses GET, so the method is allowed — the secret still is not optional.
     const response = await request.get("/api/outbox/drain", { maxRedirects: 0 });
-    expect(response.status()).toBe(405);
+    expect([401, 404]).toContain(response.status());
   });
 });

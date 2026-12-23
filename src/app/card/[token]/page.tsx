@@ -3,6 +3,7 @@ import { getContainer } from "@/config/container";
 import { stampLabelsFor } from "@/domain/campaign";
 import { formatLocal } from "@/domain/calendar";
 import { cardStatusFor, stampsLabel, stampsRemaining } from "@/domain/stamp-rules";
+import { rewardState } from "@/domain/services/redeem-reward";
 import { isGoogleWalletEnabled } from "@/config/features";
 import { Disclaimer } from "@/components/Disclaimer";
 import { StampGrid } from "@/components/StampGrid";
@@ -36,6 +37,17 @@ export default async function CardPage({ params, searchParams }: Props) {
   const now = clock.now();
   const status = cardStatusFor(card, campaign, now);
   const labels = stampLabelsFor(campaign);
+  const reward = rewardState({
+    sector: organisation.sector,
+    card,
+    completedAt: view.completedAt,
+    alreadyRedeemed:
+      view.completedAt !== null &&
+      view.redemptions.some((r) => r.completedAt.getTime() === view.completedAt?.getTime()),
+    campaign,
+    timeZone: venue.timeZone,
+    now,
+  });
   const pending = visits.filter((v) => v.status === "pending").length;
   const approved = visits.filter((v) => v.status === "approved");
 
@@ -78,6 +90,21 @@ export default async function CardPage({ params, searchParams }: Props) {
       <section className="mt-5">
         <StampGrid stamps={card.stamps} labels={labels} />
       </section>
+
+      {reward.state === "ready" ? (
+        <p className="mt-5 rounded-xl bg-merkur-sun/25 p-4 text-sm font-semibold">
+          Your card is full. Ask a member of staff for {reward.rewardLabel}.
+          {reward.lapsesOn ? (
+            <span className="block font-normal">Collect it by {reward.lapsesOn}.</span>
+          ) : null}
+        </p>
+      ) : null}
+
+      {reward.state === "lapsed" ? (
+        <p className="mt-5 rounded-xl bg-white p-4 text-sm shadow-sm">
+          {reward.rewardLabel} lapsed before it was collected. You can start a new card.
+        </p>
+      ) : null}
 
       {pending > 0 ? (
         <p className="mt-5 rounded-xl bg-white p-4 text-sm font-medium shadow-sm">

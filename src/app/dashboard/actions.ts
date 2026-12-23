@@ -11,6 +11,7 @@ import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { approveVisit, rejectVisit, scanAndApprove, voidStamp } from "@/domain/services/decide-visit";
 import { campaignChanges, checkCampaignEdit } from "@/domain/services/edit-campaign";
+import { sectorAllowsRewards } from "@/domain/services/redeem-reward";
 import { scopeOf, type StaffMember } from "@/ports/auth";
 
 async function requireStaff(): Promise<StaffMember> {
@@ -169,12 +170,16 @@ export async function saveCampaignAction(_prev: ActionState, form: FormData): Pr
       startsAt: z.string().max(40),
       endsAt: z.string().max(40),
       stampCount: z.coerce.number().int(),
+      rewardLabel: z.string().max(60).default(""),
+      rewardExpiryDays: z.string().max(8).default(""),
     })
     .safeParse({
       name: form.get("name"),
       startsAt: form.get("startsAt"),
       endsAt: form.get("endsAt"),
       stampCount: form.get("stampCount"),
+      rewardLabel: form.get("rewardLabel") ?? "",
+      rewardExpiryDays: form.get("rewardExpiryDays") ?? "",
     });
   if (!parsed.success) return { ok: false, message: "Check the campaign details and try again." };
 
@@ -196,10 +201,30 @@ export async function saveCampaignAction(_prev: ActionState, form: FormData): Pr
     };
   }
 
-  const changes = campaignChanges(found.campaign, checked.edit);
-  if (Object.keys(changes).length === 0) return { ok: true, message: "Nothing changed." };
+  // A tenant that may not redeem cannot acquire a reward by posting the field.
+  const rewardsAllowed = sectorAllowsRewards(found.organisation.sector);
+  const rewardLabel = rewardsAllowed ? parsed.data.rewardLabel.trim() || null : null;
+  const expiryRaw = parsed.data.rewardExpiryDays.trim();
+  const rewardExpiryDays =
+    rewardsAllowed && expiryRaw !== "" && Number.isInteger(Number(expiryRaw))
+      ? Math.min(3650, Math.max(1, Number(expiryRaw)))
+      : null;
 
-  await campaigns.update(scopeOf(staff), { campaignId: found.campaign.id, ...checked.edit });
+  const changes = campaignChanges(found.campaign, checked.edit);
+  const rewardChanged =
+    (found.campaign.rewardLabel ?? null) !== rewardLabel ||
+    found.campaign.rewardExpiryDays !== rewardExpiryDays;
+  if (Object.keys(changes).length === 0 && !rewardChanged) {
+    return { ok: true, message: "Nothing changed." };
+  }
+  if (rewardChanged) changes.reward = { label: rewardLabel, expiryDays: rewardExpiryDays };
+
+  await campaigns.update(scopeOf(staff), {
+    campaignId: found.campaign.id,
+    ...checked.edit,
+    rewardLabel,
+    rewardExpiryDays,
+  });
   await auditLog.record({
     staffId: staff.id,
     action: "campaign.update",

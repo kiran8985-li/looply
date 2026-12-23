@@ -63,4 +63,10 @@
 | 2026-12-23 | A check-in goes stale after 60 minutes | A pending visit used to live for ever: a customer could tap at 10am and be approved at 11pm, or next week. A tap is a claim to be standing at the counter now |
 | 2026-12-23 | Staleness is checked after the campaign and card rules, not before | When a visit is old AND the campaign has ended, "the campaign has ended" tells the staff member more — tapping again would not help them |
 | 2026-12-23 | Sign-up asks for the venue's time zone, and the system check shows it | The engine fix is useless if a business abroad cannot set the zone, and a wrong zone is invisible until someone notices stamps landing on the wrong day |
+| 2026-12-23 | **Rewards exist, and a tenant whose sector is `gambling_betting` cannot redeem at all** | The owner's explicit decision, which CLAUDE.md section 1 requires be recorded here. For a café a reward is the point of a stamp card; in a betting venue a scheme that hands something over is scrutinised for incentivising play. The sector is asked at sign-up and is not a setting on the dashboard, so it cannot be turned on by a manager later |
+| 2026-12-23 | The app records that staff handed a reward over; it hands nothing over itself | Keeps the hard boundary intact. `reward_label` is display text, like the stamp labels |
+| 2026-12-23 | One reward per completion, enforced by a unique index on (card_id, completed_at) | The same shape as the one-stamp-per-day index, for the same reason: a double tap must not produce two rewards |
+| 2026-12-23 | A database trigger refuses a redemption against a card that is not full | The rule that matters most should not depend on the code being right |
+| 2026-12-23 | Redeeming empties the card instead of closing it; the visits stay | The customer starts the next card, and the history of how every stamp was earned survives the reward |
+| 2026-12-23 | The reward demo lives in its own venue, `demo-rewards` | A full card raises the campaign's "highest stamps held", which correctly stops a manager shortening it — so keeping it in the main demo venue blocked the Campaign screen's own demo |
 

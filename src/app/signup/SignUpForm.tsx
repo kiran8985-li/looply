@@ -132,6 +132,20 @@ export function SignUpForm() {
         </p>
       </div>
 
+      <div>
+        <label htmlFor="sector" className="block text-sm font-semibold">
+          What kind of venue is it?
+        </label>
+        <select id="sector" name="sector" defaultValue="general" className={FIELD}>
+          <option value="general">Café, bar, shop, salon or similar</option>
+          <option value="gambling_betting">Betting or gambling venue</option>
+        </select>
+        <p className="mt-1 text-xs text-merkur-deep/60">
+          A betting or gambling venue&apos;s card records visits and redeems nothing. That cannot
+          be changed later from the dashboard.
+        </p>
+      </div>
+
       <div className="rounded-xl bg-white p-4 shadow-sm">
         <label className="flex gap-3 text-sm">
           <input

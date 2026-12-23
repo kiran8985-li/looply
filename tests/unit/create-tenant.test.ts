@@ -17,6 +17,7 @@ const good = {
   managerEmail: "pat@example.invalid",
   stampCount: 6,
   timeZone: "Europe/London",
+  sector: "general" as const,
   consent: true,
 };
 
@@ -76,6 +77,12 @@ describe("checkSignUp", () => {
     }
   });
 
+  it("carries the sector through, because it decides whether rewards exist", () => {
+    const out = checkSignUp({ ...good, sector: "gambling_betting" }, NOW);
+    expect(out.valid).toBe(true);
+    if (out.valid) expect(out.plan.sector).toBe("gambling_betting");
+  });
+
   it("keeps the venue's own time zone, because the day boundary depends on it", () => {
     const out = checkSignUp({ ...good, timeZone: "Asia/Kolkata" }, NOW);
     expect(out.valid).toBe(true);
@@ -117,6 +124,7 @@ describe("checkSignUp", () => {
     ["managerEmail", { managerEmail: "not-an-email" }],
     ["stampCount", { stampCount: 0 }],
     ["timeZone", { timeZone: "Nowhere/Nothing" }],
+    ["sector", { sector: "casino" as unknown as "general" }],
     ["consent", { consent: false }],
   ] as const)("refuses a bad %s", (field, override) => {
     expect(checkSignUp({ ...good, ...override }, NOW)).toMatchObject({ valid: false, field });

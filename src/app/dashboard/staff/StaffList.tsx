@@ -1,12 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import {
-  addStaffAction,
-  removeStaffAction,
-  setRoleAction,
-  type StaffActionState,
-} from "./actions";
+import { staffAction, type StaffActionState } from "./actions";
 
 type Person = {
   id: string;
@@ -25,15 +20,13 @@ export function StaffList({
   team: Person[];
   venues: Array<{ id: string; name: string }>;
 }) {
-  // One action state for the whole list: a removed row unmounts, so a message inside it would
-  // never be read.
-  const [changeState, change, changing] = useActionState<StaffActionState, FormData>(
-    async (prev, form) =>
-      form.get("intent") === "remove" ? removeStaffAction(prev, form) : setRoleAction(prev, form),
-    null,
-  );
-  const [addState, add, adding] = useActionState<StaffActionState, FormData>(addStaffAction, null);
-  const result = addState ?? changeState;
+  // One action state for the whole screen: a removed row unmounts, so a message inside it would
+  // never be read — and two states meant whichever fired first stayed on screen for ever.
+  const [result, submit, busy] = useActionState<StaffActionState, FormData>(staffAction, null);
+  const change = submit;
+  const add = submit;
+  const changing = busy;
+  const adding = busy;
 
   return (
     <>
@@ -110,6 +103,7 @@ export function StaffList({
       </ul>
 
       <form action={add} className="mt-6 max-w-xl rounded-xl bg-white p-4 shadow-sm" noValidate>
+        <input type="hidden" name="intent" value="add" />
         <h3 className="text-sm font-bold">Add someone</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div>
@@ -122,7 +116,7 @@ export function StaffList({
               type="text"
               required
               maxLength={60}
-              aria-invalid={addState?.field === "name"}
+              aria-invalid={result?.field === "name"}
               className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
             />
           </div>
@@ -136,7 +130,7 @@ export function StaffList({
               type="email"
               required
               maxLength={120}
-              aria-invalid={addState?.field === "email"}
+              aria-invalid={result?.field === "email"}
               className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
             />
           </div>

@@ -36,6 +36,8 @@ const subject: PassSubject = {
     endsAt: new Date("2027-01-03T23:59:59Z"),
     stampCount: 6,
     stampLabels: ["£5 Cash Match", "Stamp only", "£5 Cash Match", "Stamp only", "£10 Cash Match", "£20 Cash Match"],
+    rewardLabel: null,
+    rewardExpiryDays: null,
   },
   customerName: "Demo Alex",
   venueName: "Welling",

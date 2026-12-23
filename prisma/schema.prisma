@@ -38,6 +38,17 @@ enum VisitSource {
   @@map("visit_source")
 }
 
+/// What kind of business a tenant is. It decides whether rewards may be redeemed at all.
+enum Sector {
+  /// Cafés, bars, salons, shops. Rewards are the point of a loyalty card.
+  general
+  /// Betting and gambling venues. Loyalty schemes there are scrutinised for incentivising
+  /// play, so the card stays a visit record and redeems nothing.
+  gambling_betting
+
+  @@map("sector")
+}
+
 enum StaffRole {
   staff
   manager
@@ -51,6 +62,9 @@ model Organisation {
   id        String   @id @default(uuid()) @db.Uuid
   name      String
   slug      String   @unique
+  /// Decides whether this tenant may redeem rewards at all. Not a preference a manager can
+  /// toggle: a betting venue does not get a redeemable card by changing a setting.
+  sector    Sector   @default(general)
   /// Shown on every card view and pass. Defaults to the conservative wording; mandatory for a
   /// gambling or betting venue.
   disclaimer String  @default("Visit record only. Not a redeemable ticket.")
@@ -94,6 +108,11 @@ model Campaign {
   stampCount Int      @default(6) @map("stamp_count")
   /// Display text only. The app issues nothing.
   stampLabels Json    @map("stamp_labels")
+  /// What a full card earns, e.g. "A free coffee". Null where nothing is offered, which is the
+  /// only possibility for a betting or gambling tenant.
+  rewardLabel String? @map("reward_label")
+  /// Days a full card has to be redeemed before the reward lapses. Null means it never does.
+  rewardExpiryDays Int? @map("reward_expiry_days")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   venue      Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict)
   cards      Card[]
@@ -125,15 +144,39 @@ model Card {
   stamps     Int           @default(0)
   createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// When the card last filled up. The reward expiry is counted from here.
+  completedAt DateTime?    @map("completed_at") @db.Timestamptz(3)
   customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
   campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   visits     Visit[]
+  redemptions Redemption[]
   devices    AppleDevice[]
   walletSyncFailures WalletSyncFailure[]
 
   @@unique([customerId, campaignId])
   @@index([campaignId])
   @@map("cards")
+}
+
+/// A reward handed over. Append-only: a card that is redeemed twice would be two rows, which the
+/// unique index below prevents happening for one completion.
+model Redemption {
+  id           String   @id @default(uuid()) @db.Uuid
+  cardId       String   @map("card_id") @db.Uuid
+  staffId      String?  @map("staff_id") @db.Uuid
+  /// The campaign's wording at the moment it was handed over, not a link to today's wording.
+  rewardLabel  String   @map("reward_label")
+  /// How many stamps the card held. Always the campaign's full count at the time.
+  stampsUsed   Int      @map("stamps_used")
+  /// The completion this redeems. One reward per completion, enforced by the unique index.
+  completedAt  DateTime @map("completed_at") @db.Timestamptz(3)
+  redeemedAt   DateTime @default(now()) @map("redeemed_at") @db.Timestamptz(3)
+  card         Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  staff        Staff?   @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@unique([cardId, completedAt])
+  @@index([redeemedAt])
+  @@map("redemptions")
 }
 
 model Visit {
@@ -169,9 +212,10 @@ model Staff {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   venue          Venue        @relation(fields: [venueId], references: [id], onDelete: Restrict)
-  visits     Visit[]
-  auditLog   AuditLog[]
-  sessions   StaffSession[]
+  visits      Visit[]
+  redemptions Redemption[]
+  auditLog    AuditLog[]
+  sessions    StaffSession[]
 
   @@index([venueId])
   @@index([organisationId])

@@ -9,14 +9,18 @@ type Campaign = {
   endsAt: string;
   stampCount: number;
   stampLabels: string[];
+  rewardLabel: string;
+  rewardExpiryDays: number | null;
 };
 
 export function CampaignForm({
   campaign,
   highestStampsHeld,
+  rewardsAllowed,
 }: {
   campaign: Campaign;
   highestStampsHeld: number;
+  rewardsAllowed: boolean;
 }) {
   const [state, submit, pending] = useActionState<ActionState, FormData>(saveCampaignAction, null);
   const [stampCount, setStampCount] = useState(campaign.stampCount);
@@ -137,6 +141,51 @@ export function CampaignForm({
           </label>
         </div>
       ) : null}
+
+      {rewardsAllowed ? (
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <label htmlFor="rewardLabel" className="block text-sm font-semibold">
+            What a full card earns
+          </label>
+          <input
+            id="rewardLabel"
+            name="rewardLabel"
+            type="text"
+            maxLength={60}
+            defaultValue={campaign.rewardLabel}
+            placeholder="A free coffee"
+            className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+          />
+          <p className="mt-1 text-xs text-merkur-deep/60">
+            Staff hand this over and tap a button to record it. Leave it empty to offer nothing.
+          </p>
+
+          <label htmlFor="rewardExpiryDays" className="mt-4 block text-sm font-semibold">
+            Days to collect it
+          </label>
+          <input
+            id="rewardExpiryDays"
+            name="rewardExpiryDays"
+            type="number"
+            min={1}
+            max={3650}
+            defaultValue={campaign.rewardExpiryDays ?? ""}
+            placeholder="90"
+            className="mt-1 w-32 rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+          />
+          <p className="mt-1 text-xs text-merkur-deep/60">
+            Leave empty and the reward never lapses.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-xl border-2 border-dashed border-merkur-deep/25 bg-white p-4">
+          <p className="text-sm font-bold">This card redeems nothing</p>
+          <p className="mt-1 text-sm text-merkur-deep/80">
+            For a betting or gambling venue the card is a record of visits and hands nothing over.
+            That is not a setting on this screen.
+          </p>
+        </div>
+      )}
 
       <fieldset className="rounded-xl bg-white p-4 shadow-sm">
         <legend className="text-sm font-semibold">Stamp labels</legend>

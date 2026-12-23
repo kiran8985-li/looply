@@ -3,7 +3,15 @@
  * implementation in src/adapters/db/prisma can be swapped without touching anything else.
  */
 
-import type { Campaign, Card, CardStatus, CalendarDate, Visit, VisitSource } from "@/domain/types";
+import type {
+  Campaign,
+  CalendarDate,
+  Card,
+  CardStatus,
+  Sector,
+  Visit,
+  VisitSource,
+} from "@/domain/types";
 
 /**
  * Proof that a caller is acting for exactly one tenant.
@@ -18,6 +26,8 @@ export type Organisation = {
   id: string;
   name: string;
   slug: string;
+  /** Decides whether this tenant may redeem rewards at all. */
+  sector: Sector;
   /** Shown on every card view and pass. */
   disclaimer: string;
   brandInk: string;
@@ -37,9 +47,22 @@ export type Venue = {
 };
 
 /** A card with everything a screen or a pass needs, in one read. */
+export type RedemptionRow = {
+  id: string;
+  rewardLabel: string;
+  stampsUsed: number;
+  completedAt: Date;
+  redeemedAt: Date;
+  staffName: string | null;
+};
+
 export type CardView = {
   organisation: Organisation;
   card: Card;
+  /** When this card last filled up, or null if it never has. */
+  completedAt: Date | null;
+  /** Rewards already handed over on this card, newest first. */
+  redemptions: RedemptionRow[];
   /** The card's random token, for the pass QR code and the web card link. Never logged. */
   cardToken: string;
   campaign: Campaign;
@@ -57,6 +80,8 @@ export type CampaignUpdate = {
   endsAt: Date;
   stampCount: number;
   stampLabels: string[];
+  rewardLabel: string | null;
+  rewardExpiryDays: number | null;
 };
 
 export interface CampaignRepository {
@@ -122,6 +147,7 @@ export type TenantSignUp = {
   venueName: string;
   venueSlug: string;
   timeZone: string;
+  sector: Sector;
   disclaimer: string;
   campaignName: string;
   stampCount: number;
@@ -205,6 +231,8 @@ export type ApprovalWrite = {
   approvedDate: CalendarDate;
   stamps: number;
   cardStatus: CardStatus;
+  /** Set on the approval that fills the card; the reward expiry is counted from it. */
+  completedAt: Date | null;
 };
 
 export interface VisitRepository {
@@ -246,6 +274,10 @@ export type ActivityEntry = {
 
 export type CustomerSummary = {
   cardId: string;
+  /** When the card last filled up, for working out whether a reward is waiting. */
+  completedAt: Date | null;
+  /** True when a reward has already been handed over for that completion. */
+  rewardRedeemed: boolean;
   cardCode: string;
   token: string;
   customerName: string;
@@ -299,6 +331,28 @@ export type AuditEntry = {
   details?: Record<string, unknown>;
   at: Date;
 };
+
+export type RedemptionWrite = {
+  cardId: string;
+  staffId: string;
+  rewardLabel: string;
+  stampsUsed: number;
+  completedAt: Date;
+  redeemedAt: Date;
+  /** The card goes back to this many stamps so the customer can start again. */
+  stampsAfter: number;
+};
+
+export interface RedemptionRepository {
+  /**
+   * Records the reward and empties the card in ONE transaction. A unique index on
+   * (card_id, completed_at) means a second attempt at the same completion is refused by the
+   * database, not only by the code.
+   */
+  redeem(scope: TenantScope, write: RedemptionWrite): Promise<void>;
+  /** Rewards handed over across the tenant, newest first. */
+  recent(scope: TenantScope, limit: number): Promise<RedemptionRow[]>;
+}
 
 export interface AuditLogRepository {
   record(entry: AuditEntry): Promise<void>;

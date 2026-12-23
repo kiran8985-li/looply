@@ -28,6 +28,23 @@ async function requireManager(): Promise<StaffMember> {
   return staff;
 }
 
+/**
+ * Add, change a role or remove, in one action.
+ *
+ * One action means one result message. With a separate state per action the screen kept showing
+ * whichever fired first — add someone, then change a role, and the stale "can now sign in" was
+ * still on screen.
+ */
+export async function staffAction(
+  prev: StaffActionState,
+  form: FormData,
+): Promise<StaffActionState> {
+  const intent = form.get("intent");
+  if (intent === "remove") return removeStaffAction(prev, form);
+  if (intent === "role") return setRoleAction(prev, form);
+  return addStaffAction(prev, form);
+}
+
 export async function addStaffAction(
   _prev: StaffActionState,
   form: FormData,

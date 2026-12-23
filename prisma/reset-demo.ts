@@ -18,24 +18,29 @@ if (!connectionString) throw new Error("Set DATABASE_URL in .env.local first.");
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 async function main() {
-  const venue = await prisma.venue.findUnique({ where: { slug: "demo" } });
-  if (!venue) {
+  const venues = await prisma.venue.findMany({
+    where: { slug: { in: ["demo", "demo-rewards"] } },
+    select: { id: true },
+  });
+  if (venues.length === 0) {
     console.log("No demo venue; nothing to clear.");
     return;
   }
 
+  const venueIds = venues.map((v) => v.id);
   const cards = await prisma.card.findMany({
-    where: { campaign: { venueId: venue.id } },
+    where: { campaign: { venueId: { in: venueIds } } },
     select: { id: true, customerId: true },
   });
   const cardIds = cards.map((c) => c.id);
   const customerIds = [...new Set(cards.map((c) => c.customerId))];
 
+  await prisma.redemption.deleteMany({ where: { cardId: { in: cardIds } } });
   await prisma.visit.deleteMany({ where: { cardId: { in: cardIds } } });
   await prisma.card.deleteMany({ where: { id: { in: cardIds } } });
   await prisma.customer.deleteMany({ where: { id: { in: customerIds } } });
 
-  console.log(`Cleared ${cardIds.length} demo card(s) and their visits. Welling is untouched.`);
+  console.log(`Cleared ${cardIds.length} demo card(s), their visits and rewards. Welling is untouched.`);
 }
 
 main()

@@ -33,8 +33,8 @@ async function main() {
   // which is exactly the bug rule 8 exists to catch.
   const merkur = await prisma.organisation.upsert({
     where: { slug: "merkur" },
-    update: { name: "MERKUR Slots" },
-    create: { name: "MERKUR Slots", slug: "merkur" },
+    update: { name: "MERKUR Slots", sector: "gambling_betting" },
+    create: { name: "MERKUR Slots", slug: "merkur", sector: "gambling_betting" },
   });
   const demoOrg = await prisma.organisation.upsert({
     where: { slug: "demo-co" },
@@ -42,6 +42,7 @@ async function main() {
     create: {
       name: "Demo Leisure",
       slug: "demo-co",
+      sector: "general",
       // A different tenant, with its own wording and colours.
       disclaimer: "Visit record only. Not a redeemable ticket.",
       brandInk: "#1c2a4a",
@@ -132,6 +133,8 @@ async function main() {
         endsAt: new Date(now.getTime() + 60 * dayMs),
         stampCount: 6,
         stampLabels: FESTIVE_LABELS,
+        rewardLabel: "A free coffee",
+        rewardExpiryDays: 90,
       },
     });
   } else {
@@ -143,6 +146,8 @@ async function main() {
         endsAt: new Date(now.getTime() + 60 * dayMs),
         stampCount: 6,
         stampLabels: FESTIVE_LABELS,
+        rewardLabel: "A free coffee",
+        rewardExpiryDays: 90,
       },
     });
   }
@@ -197,15 +202,91 @@ async function main() {
     });
   }
 
+  // A card that is already full, so the reward journey has something to hand over. Its stamps
+  // are set directly rather than through six approvals, which one stamp per day would forbid.
+  // The reward demo lives in its OWN venue of the same organisation.
+  //
+  // A full card raises the campaign's "highest stamps held", which correctly stops a manager
+  // shortening that card — so keeping it in the main demo venue would block the campaign
+  // screen's own demo. A second venue keeps both honest, and exercises multi-venue besides.
+  const rewardVenue = await prisma.venue.upsert({
+    where: { slug: "demo-rewards" },
+    update: { name: "Demo (rewards)", organisationId: demoOrg.id },
+    create: {
+      organisationId: demoOrg.id,
+      name: "Demo (rewards)",
+      slug: "demo-rewards",
+      timeZone: "Europe/London",
+    },
+  });
+  const rewardCampaign =
+    (await prisma.campaign.findFirst({ where: { venueId: rewardVenue.id } })) ??
+    (await prisma.campaign.create({
+      data: {
+        venueId: rewardVenue.id,
+        name: "Coffee card",
+        startsAt: new Date(now.getTime() - dayMs),
+        endsAt: new Date(now.getTime() + 60 * dayMs),
+        stampCount: 6,
+        stampLabels: FESTIVE_LABELS,
+        rewardLabel: "A free coffee",
+        rewardExpiryDays: 90,
+      },
+    }));
+  await prisma.staff.upsert({
+    where: { authUserId: "demo-manager-rewards" },
+    update: { name: "Demo Rae", email: "demo.rae@example.invalid", role: "manager", organisationId: demoOrg.id, venueId: rewardVenue.id },
+    create: {
+      authUserId: "demo-manager-rewards",
+      name: "Demo Rae",
+      email: "demo.rae@example.invalid",
+      role: "manager",
+      organisationId: demoOrg.id,
+      venueId: rewardVenue.id,
+    },
+  });
+
+  // Re-armed on every seed, not only created once: redeeming it is part of the demo, so a
+  // second `pnpm prisma db seed` has to put the reward back for the next run.
+  const fullCode = "DEM-FULL";
+  const existingFull = await prisma.card.findUnique({ where: { publicCode: fullCode } });
+  const fullState = {
+    stamps: rewardCampaign.stampCount,
+    status: "completed" as const,
+    completedAt: new Date(),
+  };
+  if (existingFull) {
+    await prisma.redemption.deleteMany({ where: { cardId: existingFull.id } });
+    await prisma.card.update({
+      where: { id: existingFull.id },
+      data: { ...fullState, campaignId: rewardCampaign.id },
+    });
+  } else {
+    const customer = await prisma.customer.create({
+      data: { fullName: "Demo Full", mobile: "+447700900500", consentAt: new Date() },
+    });
+    await prisma.card.create({
+      data: {
+        customerId: customer.id,
+        campaignId: rewardCampaign.id,
+        publicCode: fullCode,
+        token: randomBytes(16).toString("base64url"),
+        ...fullState,
+      },
+    });
+  }
+
   const cards = await prisma.card.findMany({
     where: { campaignId: campaign.id },
     select: { publicCode: true, token: true, stamps: true },
     orderBy: { publicCode: "asc" },
   });
 
-  console.log(`Seeded organisations "${merkur.name}" and "${demoOrg.name}" — two tenants.`);
+  console.log(`Seeded organisations "${merkur.name}" (gambling: redeems nothing) and`);
+  console.log(`"${demoOrg.name}" (general: offers a reward) — two tenants.`);
   console.log(`Seeded venue "${venue.name}" and campaign "${campaign.name}" (26 Dec - 3 Jan).`);
   console.log('Seeded venue "Demo (testing)" with a campaign running now: open /join/demo.');
+  console.log('Seeded venue "Demo (rewards)" with a full card waiting for a free coffee.');
   console.log("Staff: Demo Morgan (manager), Demo Sam (staff).");
   console.log("Demo cards — open these to see the web card:");
   for (const card of cards) {

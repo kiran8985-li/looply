@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
 import { scopeOf } from "@/ports/auth";
 import { stampLabelsFor } from "@/domain/campaign";
+import { sectorAllowsRewards } from "@/domain/services/redeem-reward";
 import { CampaignForm } from "./CampaignForm";
 
 export const dynamic = "force-dynamic";
@@ -40,8 +41,11 @@ export default async function CampaignPage() {
           endsAt: found.campaign.endsAt.toISOString().slice(0, 16),
           stampCount: found.campaign.stampCount,
           stampLabels: stampLabelsFor(found.campaign),
+          rewardLabel: found.campaign.rewardLabel ?? "",
+          rewardExpiryDays: found.campaign.rewardExpiryDays,
         }}
         highestStampsHeld={highestStampsHeld}
+        rewardsAllowed={sectorAllowsRewards(found.organisation.sector)}
       />
     </div>
   );

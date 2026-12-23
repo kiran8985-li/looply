@@ -13,6 +13,8 @@ const before: Campaign = {
   endsAt: new Date("2027-01-03T23:59:59Z"),
   stampCount: 6,
   stampLabels: ["a", "b", "c", "d", "e", "f"],
+  rewardLabel: null,
+  rewardExpiryDays: null,
 };
 
 const good = {
@@ -21,6 +23,8 @@ const good = {
   endsAt: "2027-01-03T23:59:59Z",
   stampCount: 6,
   stampLabels: ["a", "b", "c", "d", "e", "f"],
+  rewardLabel: null,
+  rewardExpiryDays: null,
 };
 
 describe("checkCampaignEdit", () => {

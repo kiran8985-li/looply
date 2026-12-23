@@ -20,6 +20,8 @@ async function signIn(page: Page, email: string) {
 
 const MANAGER = "demo.pat@example.invalid";
 const STAFF = "demo.robin@example.invalid";
+/** MERKUR has exactly one manager, which is what the last-manager rule needs to be tested. */
+const ONLY_MANAGER = "demo.morgan@example.invalid";
 
 function uniqueEmail(): string {
   return `added-${Date.now()}${Math.floor(Math.random() * 1000)}@example.invalid`;
@@ -46,17 +48,52 @@ test.describe("staff accounts", () => {
   });
 
   test("the last manager cannot be demoted or removed", async ({ page }) => {
-    await signIn(page, MANAGER);
+    // Signed in at the tenant that has exactly one manager; the demo tenant has two, and a
+    // second manager is precisely what makes demoting the first one allowed.
+    await signIn(page, ONLY_MANAGER);
     await page.goto("/dashboard/staff");
 
-    const mine = page.locator("li").filter({ hasText: "Demo Pat" });
+    const mine = page.locator("li").filter({ hasText: "Demo Morgan" });
     // Removing yourself is never offered.
     await expect(mine.getByRole("button", { name: "Remove" })).toHaveCount(0);
 
     // Demoting the only manager is refused.
-    await mine.getByLabel(/Role for Demo Pat/i).selectOption("staff");
+    await mine.getByLabel(/Role for Demo Morgan/i).selectOption("staff");
     await mine.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("status")).toContainText(/only manager/i);
+
+    // Nothing changed: they are still a manager.
+    await page.reload();
+    await expect(page.locator("li").filter({ hasText: "Demo Morgan" })).toContainText("manager", {
+      ignoreCase: true,
+    });
+  });
+
+  test("a manager can be demoted where another manager remains", async ({ page }) => {
+    // Operates on someone this test creates, never on a seeded account: a run that fails
+    // half way through must not leave the shared demo tenant without its manager.
+    const email = uniqueEmail();
+    await signIn(page, MANAGER);
+    await page.goto("/dashboard/staff");
+
+    await page.getByRole("textbox", { name: "Name" }).fill("Demo Second");
+    await page.getByRole("textbox", { name: "Email" }).fill(email);
+    await page.getByLabel("Role", { exact: true }).selectOption("manager");
+    const add = page.getByRole("button", { name: /Add to the team/i });
+    await add.scrollIntoViewIfNeeded();
+    await add.click();
+    await expect(page.getByRole("status")).toContainText(/can now sign in/i);
+
+    // With two managers, demoting one is allowed.
+    const second = page.locator("li").filter({ hasText: "Demo Second" }).first();
+    await second.getByLabel(/Role for Demo Second/i).selectOption("staff");
+    await second.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status")).toContainText(/Role updated/i);
+
+    // Tidy up after itself.
+    await page.locator("li").filter({ hasText: "Demo Second" }).first()
+      .getByRole("button", { name: "Remove" }).click();
+    await expect(page.getByRole("status")).toContainText(/can no longer sign in/i);
   });
 
   test("a staff member cannot reach the staff screen", async ({ page }) => {

@@ -31,6 +31,7 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
       managerEmail: z.string().max(200).default(""),
       stampCount: z.coerce.number().int().default(6),
       timeZone: z.string().max(64).default("Europe/London"),
+      sector: z.enum(["general", "gambling_betting"]).default("general"),
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, message: "Check the form and try again." };

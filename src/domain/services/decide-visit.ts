@@ -89,6 +89,8 @@ export async function approveVisit(
     approvedDate: outcome.approvedDate,
     stamps: outcome.stamps,
     cardStatus: outcome.cardStatus,
+    // Only the approval that fills the card records when it filled.
+    completedAt: outcome.completesCard ? now : null,
   });
 
   await deps.auditLog.record({

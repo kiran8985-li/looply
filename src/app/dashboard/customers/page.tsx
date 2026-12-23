@@ -1,16 +1,11 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
-import { scopeOf } from "@/ports/auth";
 import { formatLocal } from "@/domain/calendar";
+import { rewardState } from "@/domain/services/redeem-reward";
+import { scopeOf } from "@/ports/auth";
+import { CustomerList, type Reward } from "./CustomerList";
 
 export const dynamic = "force-dynamic";
-
-const STATUS_STYLE: Record<string, string> = {
-  active: "bg-merkur-deep/10",
-  completed: "bg-merkur-sun/30",
-  expired: "bg-red-100 text-red-800",
-};
 
 export default async function CustomersPage({
   searchParams,
@@ -18,12 +13,44 @@ export default async function CustomersPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const { q } = await searchParams;
-  const { auth, dashboard } = getContainer();
+  const { auth, dashboard, campaigns, clock } = getContainer();
   const staff = await auth.currentStaff();
   if (!staff) redirect("/sign-in");
 
   const query = (q ?? "").slice(0, 80);
-  const customers = await dashboard.searchCustomers(scopeOf(staff), staff.venueSlug, query, 50);
+  const [customers, found] = await Promise.all([
+    dashboard.searchCustomers(scopeOf(staff), staff.venueSlug, query, 50),
+    campaigns.currentForVenue(staff.venueSlug),
+  ]);
+  const now = clock.now();
+
+  const rows = customers.map((customer) => {
+    const reward: Reward = found
+      ? rewardState({
+          sector: found.organisation.sector,
+          card: { stamps: customer.stamps },
+          completedAt: customer.completedAt,
+          alreadyRedeemed: customer.rewardRedeemed,
+          campaign: found.campaign,
+          timeZone: staff.venueTimeZone,
+          now,
+        })
+      : { state: "none" };
+
+    return {
+      cardId: customer.cardId,
+      cardCode: customer.cardCode,
+      token: customer.token,
+      customerName: customer.customerName,
+      mobile: customer.mobile,
+      stamps: customer.stamps,
+      stampCount: customer.stampCount,
+      status: customer.status,
+      pending: customer.pending,
+      lastVisit: customer.lastVisitAt ? formatLocal(customer.lastVisitAt, staff.venueTimeZone) : null,
+      reward,
+    };
+  });
 
   return (
     <div>
@@ -43,50 +70,7 @@ export default async function CustomersPage({
         </button>
       </form>
 
-      {customers.length === 0 ? (
-        <p className="mt-4 rounded-xl bg-white p-6 text-center text-sm text-merkur-deep/70 shadow-sm">
-          {query ? `Nothing matches “${query}”.` : "No customers yet."}
-        </p>
-      ) : (
-        <ul className="mt-4 space-y-2">
-          {customers.map((customer) => (
-            <li key={customer.cardId} className="rounded-xl bg-white p-4 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-base font-bold">{customer.customerName}</p>
-                  <p className="text-sm text-merkur-deep/70">
-                    {customer.cardCode} · {customer.mobile}
-                  </p>
-                  <p className="mt-1 text-xs text-merkur-deep/60">
-                    {customer.lastVisitAt
-                      ? `Last stamp ${formatLocal(customer.lastVisitAt, staff.venueTimeZone)}`
-                      : "No stamps yet"}
-                    {customer.pending > 0 ? ` · ${customer.pending} waiting for approval` : ""}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-lg font-black tabular-nums">
-                    {customer.stamps} / {customer.stampCount}
-                  </span>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${
-                      STATUS_STYLE[customer.status] ?? "bg-merkur-deep/10"
-                    }`}
-                  >
-                    {customer.status}
-                  </span>
-                  <Link
-                    href={`/card/${customer.token}`}
-                    className="rounded-lg border-2 border-merkur-deep/20 px-3 py-1.5 text-sm font-bold"
-                  >
-                    View card
-                  </Link>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <CustomerList rows={rows} query={query} />
     </div>
   );
 }

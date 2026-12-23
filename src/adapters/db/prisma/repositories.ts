@@ -15,6 +15,9 @@ import type {
   CardRepository,
   CustomerExportRow,
   HealthReport,
+  RedemptionRepository,
+  RedemptionRow,
+  RedemptionWrite,
   HealthRepository,
   StaffRepository,
   StaffRow,
@@ -40,6 +43,7 @@ const cardInclude = {
   customer: true,
   campaign: { include: { venue: { include: { organisation: true } } } },
   visits: { orderBy: { requestedAt: "asc" } },
+  redemptions: { orderBy: { redeemedAt: "desc" }, include: { staff: true } },
 } as const;
 
 /**
@@ -54,6 +58,15 @@ type CardRow = {
   id: string;
   publicCode: string;
   token: string;
+  completedAt: Date | null;
+  redemptions: Array<{
+    id: string;
+    rewardLabel: string;
+    stampsUsed: number;
+    completedAt: Date;
+    redeemedAt: Date;
+    staff: { name: string } | null;
+  }>;
   status: CardView["card"]["status"];
   stamps: number;
   customer: { id: string; fullName: string };
@@ -68,6 +81,15 @@ function toCardView(row: CardRow): CardView {
   return {
     organisation: toOrganisation(row.campaign.venue.organisation),
     card: toCard(row),
+    completedAt: row.completedAt,
+    redemptions: row.redemptions.map((r) => ({
+      id: r.id,
+      rewardLabel: r.rewardLabel,
+      stampsUsed: r.stampsUsed,
+      completedAt: r.completedAt,
+      redeemedAt: r.redeemedAt,
+      staffName: r.staff?.name ?? null,
+    })),
     cardToken: row.token,
     campaign: toCampaign(row.campaign),
     venue: toVenue(row.campaign.venue),
@@ -114,6 +136,8 @@ export class PrismaCampaignRepository implements CampaignRepository {
         endsAt: input.endsAt,
         stampCount: input.stampCount,
         stampLabels: input.stampLabels,
+        rewardLabel: input.rewardLabel,
+        rewardExpiryDays: input.rewardExpiryDays,
       },
     });
     if (updated.count !== 1) {
@@ -297,6 +321,7 @@ export class PrismaTenantStore implements TenantStore {
         data: {
           name: input.organisationName,
           slug: input.organisationSlug,
+          sector: input.sector,
           disclaimer: input.disclaimer,
         },
       });
@@ -446,7 +471,12 @@ export class PrismaVisitRepository implements VisitRepository {
       const visit = await tx.visit.findUniqueOrThrow({ where: { id: write.visitId } });
       await tx.card.update({
         where: { id: visit.cardId },
-        data: { stamps: write.stamps, status: write.cardStatus },
+        data: {
+          stamps: write.stamps,
+          status: write.cardStatus,
+          // Only written on the approval that fills the card; a later stamp leaves it alone.
+          ...(write.completedAt ? { completedAt: write.completedAt } : {}),
+        },
       });
     });
   }
@@ -610,11 +640,16 @@ export class PrismaDashboardRepository implements DashboardRepository {
         customer: true,
         campaign: true,
         visits: { orderBy: { requestedAt: "desc" } },
+        redemptions: { orderBy: { redeemedAt: "desc" } },
       },
     });
 
     return rows.map((row) => ({
       cardId: row.id,
+      completedAt: row.completedAt,
+      rewardRedeemed:
+        row.completedAt !== null &&
+        row.redemptions.some((r) => r.completedAt.getTime() === row.completedAt?.getTime()),
       cardCode: row.publicCode,
       token: row.token,
       customerName: row.customer.fullName,
@@ -624,6 +659,53 @@ export class PrismaDashboardRepository implements DashboardRepository {
       status: row.status,
       pending: row.visits.filter((v) => v.status === "pending").length,
       lastVisitAt: row.visits.find((v) => v.status === "approved")?.decidedAt ?? null,
+    }));
+  }
+}
+
+export class PrismaRedemptionRepository implements RedemptionRepository {
+  /** The reward and the emptied card commit together, so one cannot happen without the other. */
+  async redeem(scope: TenantScope, write: RedemptionWrite): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const card = await tx.card.findFirst({
+        where: { id: write.cardId, ...cardsInTenant(scope) },
+      });
+      if (!card) throw new Error("That card does not belong to this organisation.");
+
+      // The unique index on (card_id, completed_at) refuses a second reward for the same
+      // completion, however many times the button is pressed.
+      await tx.redemption.create({
+        data: {
+          cardId: write.cardId,
+          staffId: write.staffId,
+          rewardLabel: write.rewardLabel,
+          stampsUsed: write.stampsUsed,
+          completedAt: write.completedAt,
+          redeemedAt: write.redeemedAt,
+        },
+      });
+
+      await tx.card.update({
+        where: { id: write.cardId },
+        data: { stamps: write.stampsAfter, status: "active", completedAt: null },
+      });
+    });
+  }
+
+  async recent(scope: TenantScope, limit: number): Promise<RedemptionRow[]> {
+    const rows = await prisma.redemption.findMany({
+      where: { card: cardsInTenant(scope) },
+      orderBy: { redeemedAt: "desc" },
+      take: limit,
+      include: { staff: true },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      rewardLabel: r.rewardLabel,
+      stampsUsed: r.stampsUsed,
+      completedAt: r.completedAt,
+      redeemedAt: r.redeemedAt,
+      staffName: r.staff?.name ?? null,
     }));
   }
 }

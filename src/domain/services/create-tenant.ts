@@ -4,7 +4,7 @@
  */
 
 import { DEFAULT_TIME_ZONE, isKnownTimeZone } from "../calendar";
-import { DEFAULT_DISCLAIMER } from "../types";
+import { DEFAULT_DISCLAIMER, type Sector } from "../types";
 
 /** A URL-safe name, e.g. "The Crown & Anchor" becomes "the-crown-anchor". */
 export function toSlug(name: string): string {
@@ -54,6 +54,8 @@ export type SignUpFields = {
   stampCount: number;
   /** The venue's IANA zone. "One stamp per day" is measured in it, so it is asked for up front. */
   timeZone: string;
+  /** Decides whether this tenant may ever redeem a reward. Asked up front, not a setting later. */
+  sector: Sector;
   consent: boolean;
 };
 
@@ -63,6 +65,7 @@ export type SignUpPlan = {
   venueName: string;
   venueSlug: string;
   timeZone: string;
+  sector: Sector;
   disclaimer: string;
   campaignName: string;
   stampCount: number;
@@ -129,6 +132,10 @@ export function checkSignUp(fields: SignUpFields, now: Date): SignUpCheck {
     return { valid: false, field: "timeZone", message: "Choose the time zone your venue is in." };
   }
 
+  if (fields.sector !== "general" && fields.sector !== "gambling_betting") {
+    return { valid: false, field: "sector", message: "Choose what kind of venue this is." };
+  }
+
   if (!fields.consent) {
     return {
       valid: false,
@@ -148,6 +155,7 @@ export function checkSignUp(fields: SignUpFields, now: Date): SignUpCheck {
       venueName,
       venueSlug,
       timeZone: fields.timeZone,
+      sector: fields.sector,
       // Starts conservative. A tenant in a gambling venue must keep it; everyone else may edit.
       disclaimer: DEFAULT_DISCLAIMER,
       campaignName: "Loyalty card",

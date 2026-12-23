@@ -10,6 +10,8 @@ type CampaignRow = {
   endsAt: Date;
   stampCount: number;
   stampLabels: unknown;
+  rewardLabel: string | null;
+  rewardExpiryDays: number | null;
 };
 
 export function toCampaign(row: CampaignRow): Campaign {
@@ -20,6 +22,8 @@ export function toCampaign(row: CampaignRow): Campaign {
     endsAt: row.endsAt,
     stampCount: row.stampCount,
     stampLabels: Array.isArray(row.stampLabels) ? row.stampLabels.map(String) : [],
+    rewardLabel: row.rewardLabel,
+    rewardExpiryDays: row.rewardExpiryDays,
   };
 }
 
@@ -27,6 +31,7 @@ export function toOrganisation(row: {
   id: string;
   name: string;
   slug: string;
+  sector: Organisation["sector"];
   disclaimer: string;
   brandInk: string;
   brandAccent: string;
@@ -36,6 +41,7 @@ export function toOrganisation(row: {
     id: row.id,
     name: row.name,
     slug: row.slug,
+    sector: row.sector,
     disclaimer: row.disclaimer,
     brandInk: row.brandInk,
     brandAccent: row.brandAccent,

@@ -25,6 +25,11 @@ The card is a **visit record**. Looply does not build, integrate with or touch:
 - Payments, money movement, or anything redeemable for cash or credit
 - A tenant's till, gaming machines or back-office systems
 
+Each tenant has a **sector**. A tenant in `general` (cafés, bars, shops) may offer a reward for a
+full card: the app records that staff handed it over and hands over nothing itself. A tenant in
+`gambling_betting` **cannot redeem at all** — not by changing a setting — and its card stays a
+record of visits.
+
 Each tenant sets its own disclaimer text. The default, and the **mandatory** text for any tenant in
 a gambling or betting venue, is:
 `Visit record only. Not a redeemable ticket.`
@@ -138,15 +143,16 @@ docs/decisions.md       # architecture decision log
 ## 5. Data model
 
 Every row that belongs to a tenant reaches its `organisation` through `venue`. Nothing customer-
-facing may be read without a tenant in scope — see rule 8.
+facing may be read without a tenant in scope — see rule 10.
 
 | Table | Key columns |
 | --- | --- |
-| `organisations` | id, name, slug, disclaimer, brand colours, created_at — one per paying customer |
-| `venues` | id, organisation_id, name, slug, latitude, longitude |
-| `campaigns` | id, venue_id, name, starts_at, ends_at, stamp_count (6), stamp_labels (json) |
+| `organisations` | id, name, slug, **sector**, disclaimer, brand colours, created_at — one per paying customer |
+| `venues` | id, organisation_id, name, slug, **time_zone**, latitude, longitude |
+| `campaigns` | id, venue_id, name, starts_at, ends_at, stamp_count, stamp_labels (json), reward_label, reward_expiry_days |
 | `customers` | id, full_name, mobile, consent_at, created_at |
-| `cards` | id, customer_id, campaign_id, public_code (e.g. `WEL-0001`), token (random 128-bit, unique), status (active / completed / expired), stamps, updated_at |
+| `cards` | id, customer_id, campaign_id, public_code (e.g. `WEL-0001`), token (random 128-bit, unique), status (active / completed / expired), stamps, completed_at, updated_at |
+| `redemptions` | id, card_id, staff_id, reward_label, stamps_used, completed_at, redeemed_at — one per completion |
 | `visits` | id, card_id, source (nfc / qr / staff_scan), status (pending / approved / rejected / voided), requested_at, decided_at, staff_id, id_checked, reason |
 | `staff` | id, auth_user_id, name, email, role (staff / manager), organisation_id, venue_id |
 | `apple_devices` | device_library_id, push_token, card_id (unique pair device + card) |
@@ -159,14 +165,21 @@ uses `£5 Cash Match`, `Stamp only`, `£5 Cash Match`, `Stamp only`, `£10 Cash 
 ## 6. Business rules (must be enforced in the domain AND the database)
 
 1. A stamp is added only when a staff member approves a visit.
-2. At most **one approved visit per card per calendar day**, Europe/London time
-   (unique index on card + London date of approval).
-3. `stamps` never exceeds the campaign's `stamp_count`. At 6/6 the card becomes `completed`.
+2. At most **one approved visit per card per calendar day**, in the **venue's own time zone**
+   (unique index on card + the local date of approval). Never UTC, and never London's day for a
+   venue that is not in London: see `src/domain/calendar.ts`.
+3. `stamps` never exceeds the campaign's `stamp_count`. At the last stamp the card becomes
+   `completed` and records `completed_at`.
 4. No approvals before `starts_at` or after `ends_at`. After the end date the card shows `expired`.
 5. Approval and the stamp increment happen in **one transaction**, so double taps cannot add two stamps.
 6. Voiding a stamp is manager-only, needs a reason, and is written to `audit_log`.
 7. Every approve, reject, void and settings change is written to `audit_log` with the staff id.
-8. **No tenant ever sees another tenant's data.** Every read and write of customer, card, visit or
+8. A pending check-in goes stale after an hour. A tap is a claim to be standing at the counter
+   now, so it cannot be approved that evening or the following week.
+9. A reward is handed over only for a card that actually filled up, once per completion (unique
+   index on card + completion), and **never at all for a tenant whose sector is
+   `gambling_betting`**. That is not a setting a manager can change.
+10. **No tenant ever sees another tenant's data.** Every read and write of customer, card, visit or
    campaign data is scoped to one organisation, enforced in the repository layer rather than
    remembered at each call site. A missing scope is not a bug to fix later; it is the one failure
    that ends the product. Every repository that touches tenant data gets a test that tries to read

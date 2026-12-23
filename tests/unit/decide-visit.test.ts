@@ -42,6 +42,8 @@ function cardView(over: Partial<CardView> = {}): CardView {
   return {
     card: { id: "card-1", publicCode: "WEL-0001", status: "active", stamps: 1 },
     cardToken: "good-token",
+    completedAt: null,
+    redemptions: [],
     campaign: {
       id: "campaign-1",
       name: "Festive",
@@ -49,11 +51,14 @@ function cardView(over: Partial<CardView> = {}): CardView {
       endsAt: new Date("2027-01-03T23:59:59Z"),
       stampCount: 6,
       stampLabels: ["a", "b", "c", "d", "e", "f"],
+    rewardLabel: null,
+    rewardExpiryDays: null,
     },
     organisation: {
       id: "org-1",
       name: "Demo Leisure",
       slug: "demo-co",
+      sector: "general",
       disclaimer: "Visit record only. Not a redeemable ticket.",
       brandInk: "#1c2a4a",
       brandAccent: "#f5b000",
@@ -227,6 +232,7 @@ describe("approveVisit", () => {
       approvedDate: "2026-12-28",
       stamps: 2,
       cardStatus: "active",
+      completedAt: null,
     });
     expect(f.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: "visit.approve", staffId: "staff-1", targetId: "visit-1" }),

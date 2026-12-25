@@ -218,6 +218,19 @@ export class PrismaCardRepository implements CardRepository {
       if (!card) return { ok: false as const, code: "not_found" as const };
       if (card.customer.erasedAt) return { ok: false as const, code: "already_erased" as const };
 
+      // Rule 12, on the one action that cannot be taken back.
+      //
+      // A customer row is per campaign today, so this never fires. But the cards table has a
+      // unique index on (customer, campaign), which exists precisely to allow one customer to
+      // hold cards in several campaigns — and two campaigns can belong to two tenants. The day
+      // some future change starts reusing a customer row, erasing from one tenant's dashboard
+      // would silently destroy another tenant's customer. Refused here rather than relied upon
+      // not to happen.
+      const elsewhere = await tx.card.count({
+        where: { customerId: card.customerId, id: { not: card.id }, NOT: cardsInTenant(scope) },
+      });
+      if (elsewhere > 0) return { ok: false as const, code: "shared_with_another_tenant" as const };
+
       await tx.customer.update({
         where: { id: card.customerId },
         data: {

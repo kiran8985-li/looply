@@ -146,7 +146,16 @@ export type EraseCustomerInput = {
 
 export type EraseCustomerResult =
   | { ok: true; cardCode: string; devicesRemoved: number }
-  | { ok: false; code: "not_found" | "already_erased" };
+  | {
+      ok: false;
+      /**
+       * `shared_with_another_tenant`: this customer row also backs a card outside the caller's
+       * organisation, so erasing it here would destroy someone else's data (rule 12). It cannot
+       * happen with today's registration, which gives each campaign its own customer row; the
+       * check is there because erasure is the one action with no way back.
+       */
+      code: "not_found" | "already_erased" | "shared_with_another_tenant";
+    };
 
 export type RegistrationInput = {
   campaignId: string;

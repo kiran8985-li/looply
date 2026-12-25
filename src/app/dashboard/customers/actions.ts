@@ -96,7 +96,9 @@ export async function eraseCustomerAction(
       message:
         outcome.code === "already_erased"
           ? "This customer has already been erased."
-          : "That card is no longer here.",
+          : outcome.code === "shared_with_another_tenant"
+            ? "This customer also holds a card at another business, so they cannot be erased from here. Report this: it should not be possible."
+            : "That card is no longer here.",
     };
   }
 

@@ -10,6 +10,7 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ERASED_NAME } from "@/domain/erasure";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 
@@ -444,6 +445,134 @@ describeDb("database-level rules", () => {
       expect(after.registeredByStaffId).toBeNull();
 
       await prisma.customer.delete({ where: { id: c.id } });
+    });
+  });
+
+  describe("erasing a customer", () => {
+    it("agrees with the domain about what an erased name looks like", async () => {
+      // The constraint hard-codes '(erased)'. If ERASED_NAME is ever changed without changing
+      // the migration, every erasure starts failing in production and nowhere else. This is the
+      // test that catches it here instead.
+      const c = await prisma.customer.create({
+        data: { fullName: "Demo Constant", mobile: "+447700900806", consentAt: new Date() },
+      });
+      const erased = await prisma.customer.update({
+        where: { id: c.id },
+        data: { fullName: ERASED_NAME, mobile: null, erasedAt: new Date() },
+      });
+      expect(erased.fullName).toBe(ERASED_NAME);
+    });
+
+    it("refuses an erased row that still holds a number", async () => {
+      // The failure that matters: the flag set, the personal data still sitting there.
+      const c = await prisma.customer.create({
+        data: { fullName: "Demo Half", mobile: "+447700900801", consentAt: new Date() },
+      });
+      await expect(
+        prisma.customer.update({
+          where: { id: c.id },
+          data: { fullName: "(erased)", erasedAt: new Date() },
+        }),
+      ).rejects.toThrow();
+      await prisma.customer.delete({ where: { id: c.id } });
+    });
+
+    it("refuses an erased row that still holds a name", async () => {
+      const c = await prisma.customer.create({
+        data: { fullName: "Demo Named", mobile: "+447700900802", consentAt: new Date() },
+      });
+      await expect(
+        prisma.customer.update({
+          where: { id: c.id },
+          data: { mobile: null, erasedAt: new Date() },
+        }),
+      ).rejects.toThrow();
+      await prisma.customer.delete({ where: { id: c.id } });
+    });
+
+    it("refuses a live row with no number", async () => {
+      // The other direction: nobody loses their mobile without being erased.
+      const c = await prisma.customer.create({
+        data: { fullName: "Demo Live", mobile: "+447700900803", consentAt: new Date() },
+      });
+      await expect(
+        prisma.customer.update({ where: { id: c.id }, data: { mobile: null } }),
+      ).rejects.toThrow();
+      await prisma.customer.delete({ where: { id: c.id } });
+    });
+
+    it("accepts a complete erasure, and refuses to undo it", async () => {
+      const c = await prisma.customer.create({
+        data: { fullName: "Demo Gone", mobile: "+447700900804", consentAt: new Date() },
+      });
+      const erased = await prisma.customer.update({
+        where: { id: c.id },
+        data: { fullName: "(erased)", mobile: null, erasedAt: new Date() },
+      });
+      expect(erased.mobile).toBeNull();
+
+      // There is nothing to restore from, so un-erasing would leave a customer who is neither
+      // erased nor a person.
+      await expect(
+        prisma.customer.update({ where: { id: c.id }, data: { erasedAt: null } }),
+      ).rejects.toThrow();
+
+      await prisma.customer.delete({ where: { id: c.id } });
+    });
+
+    it("leaves the ledger standing when the customer is erased", async () => {
+      // The whole design in one test: the account of what happened survives the person.
+      //
+      // On its own card, not a seeded one. Erasure cannot be undone — the trigger above makes
+      // sure of it — so a test that erased a shared customer would have no way to put them back
+      // for whatever ran next.
+      const customer = await prisma.customer.create({
+        data: { fullName: "Demo Forgettable", mobile: "+447700900805", consentAt: new Date() },
+      });
+      const card = await prisma.card.create({
+        data: {
+          customerId: customer.id,
+          campaignId,
+          publicCode: `TST-ERASE-${randomUUID().slice(0, 6)}`,
+          token: token(),
+          stamps: 2,
+        },
+      });
+      await prisma.stampLedgerEntry.create({
+        data: {
+          cardId: card.id,
+          delta: 1,
+          balanceAfter: 1,
+          kind: "stamp",
+          localDate: new Date("2026-12-01T00:00:00Z"),
+        },
+      });
+      await prisma.stampLedgerEntry.create({
+        data: {
+          cardId: card.id,
+          delta: 1,
+          balanceAfter: 2,
+          kind: "stamp",
+          localDate: new Date("2026-12-02T00:00:00Z"),
+        },
+      });
+
+      await prisma.customer.update({
+        where: { id: customer.id },
+        data: { fullName: "(erased)", mobile: null, erasedAt: new Date() },
+      });
+
+      const after = await prisma.card.findUniqueOrThrow({
+        where: { id: card.id },
+        include: { ledger: { orderBy: { at: "asc" } }, customer: true },
+      });
+      // What happened is still there, in full, with the running balance intact.
+      expect(after.ledger).toHaveLength(2);
+      expect(after.ledger.map((e) => e.balanceAfter)).toEqual([1, 2]);
+      expect(after.stamps).toBe(2);
+      // Who it happened to is not.
+      expect(after.customer.mobile).toBeNull();
+      expect(after.customer.fullName).toBe("(erased)");
     });
   });
 

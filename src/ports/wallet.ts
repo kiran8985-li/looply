@@ -37,6 +37,15 @@ export interface WalletProvider {
   addToWalletUrl(subject: PassSubject): Promise<string | null>;
   /** Push the new stamp count to the Wallet. Runs after the database transaction commits. */
   updatePass(subject: PassSubject, changeMessage: string): Promise<void>;
+  /**
+   * Strip and retire the pass for a card whose customer has been erased.
+   *
+   * A pass sitting in somebody's phone is a copy we do not control, and it carries their name.
+   * Erasing the database row does not reach it, so erasure asks the Wallet to empty the pass and
+   * mark it expired. Takes a card id and nothing else, deliberately: by the time this runs there
+   * is no customer left to build a PassSubject from, which is the point.
+   */
+  revokePass(cardId: string): Promise<void>;
 }
 
 /** Used while a Wallet's keys are absent: every call is a no-op and the web card carries on. */
@@ -50,5 +59,8 @@ export class DisabledWalletProvider implements WalletProvider {
   }
   async updatePass(): Promise<void> {
     // Nothing to update: this Wallet is switched off.
+  }
+  async revokePass(): Promise<void> {
+    // Nothing to revoke: this Wallet never issued a pass.
   }
 }

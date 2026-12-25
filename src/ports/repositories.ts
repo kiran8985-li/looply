@@ -67,7 +67,7 @@ export type CardView = {
   cardToken: string;
   campaign: Campaign;
   venue: Venue;
-  customer: { id: string; fullName: string };
+  customer: { id: string; fullName: string; erasedAt: Date | null };
   visits: Visit[];
   /** London dates on which this card already has an approved visit. */
   approvedDates: CalendarDate[];
@@ -117,7 +117,36 @@ export interface CardRepository {
   findByCardIdAcrossTenants(cardId: string): Promise<CardView | null>;
   /** Staff-facing: a printed card code inside the caller's tenant, or null. */
   findByPublicCode(scope: TenantScope, publicCode: string): Promise<CardView | null>;
+  /**
+   * Erase the customer behind a card: destroy what identifies them, keep what happened.
+   *
+   * One transaction, because a half-done erasure is worse than none. It writes the audit entry
+   * and queues the Wallet revoke inside that transaction too, so a process that stops a moment
+   * after the commit still leaves the work to be done rather than losing it (CLAUDE.md
+   * section 4).
+   */
+  eraseCustomer(scope: TenantScope, input: EraseCustomerInput): Promise<EraseCustomerResult>;
 }
+
+export type EraseCustomerInput = {
+  cardId: string;
+  staffId: string;
+  /** A fresh token for the card, so the one on the customer's phone stops working. */
+  deadToken: string;
+  /**
+   * The Wallets switched on right now, each of which may be holding a pass with this person's
+   * name on it. A revoke is queued for each INSIDE the erasure's transaction: the Wallet copy
+   * is the one piece of this that lives outside our database, so losing the instruction to
+   * retire it is the failure that would leave someone erased everywhere except the phone in
+   * their pocket.
+   */
+  revokeWallets: readonly string[];
+  at: Date;
+};
+
+export type EraseCustomerResult =
+  | { ok: true; cardCode: string; devicesRemoved: number }
+  | { ok: false; code: "not_found" | "already_erased" };
 
 export type RegistrationInput = {
   campaignId: string;
@@ -309,7 +338,10 @@ export type CustomerSummary = {
   cardCode: string;
   token: string;
   customerName: string;
-  mobile: string;
+  /** Null once the customer has been erased. */
+  mobile: string | null;
+  /** Set when this customer asked to be forgotten and was. The card's stamps still stand. */
+  erasedAt: Date | null;
   stamps: number;
   stampCount: number;
   status: CardStatus;
@@ -320,7 +352,8 @@ export type CustomerSummary = {
 export type CustomerExportRow = {
   cardCode: string;
   customerName: string;
-  mobile: string;
+  /** Null once the customer has been erased: there is no number left to export. */
+  mobile: string | null;
   stamps: number;
   status: CardStatus;
   registeredAt: Date;

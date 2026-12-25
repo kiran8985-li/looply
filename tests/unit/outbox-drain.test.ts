@@ -45,7 +45,7 @@ const view: CardView = {
     latitude: null,
     longitude: null,
   },
-  customer: { id: "cust-1", fullName: "Demo Alex" },
+  customer: { id: "cust-1", fullName: "Demo Alex", erasedAt: null },
   visits: [],
   approvedDates: ["2026-12-22", "2026-12-23", "2026-12-24"],
 };
@@ -55,6 +55,7 @@ function wallet(over: Partial<WalletProvider> & { fail?: boolean } = {}): Wallet
     kind: "google",
     isEnabled: () => over.isEnabled?.() ?? true,
     addToWalletUrl: async () => null,
+    revokePass: async () => {},
     updatePass:
       over.updatePass ??
       (over.fail

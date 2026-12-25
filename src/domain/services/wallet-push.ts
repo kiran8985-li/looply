@@ -11,7 +11,7 @@
  * card's current state, so a pass catches up to the truth rather than replaying an old stamp.
  */
 
-import { afterFailure, summariseError, walletSyncKey } from "../outbox";
+import { afterFailure, summariseError, walletRevokeKey, walletSyncKey } from "../outbox";
 import type { CardRepository, OutboxRepository } from "@/ports/repositories";
 import type { PassSubject, WalletKind, WalletProvider } from "@/ports/wallet";
 
@@ -23,6 +23,7 @@ export type WalletPushDeps = {
 };
 
 export const WALLET_SYNC = "wallet.sync" as const;
+export const WALLET_REVOKE = "wallet.revoke" as const;
 
 /**
  * Queue a pass update for every switched-on Wallet. Call this inside the transaction that
@@ -43,7 +44,55 @@ export async function queueWalletSync(
   }
 }
 
+/**
+ * Queue the retiring of a pass whose customer has been erased. Call this inside the erasure's
+ * own transaction, so an erasure that commits cannot leave the Wallet copy behind.
+ *
+ * Queued for every Wallet that is switched on NOW. A Wallet switched on later will not be asked,
+ * which is the right way round: it never held a pass for this card, so it has nothing to retire.
+ */
+export async function queueWalletRevoke(
+  deps: Pick<WalletPushDeps, "wallets" | "outbox">,
+  cardId: string,
+): Promise<void> {
+  for (const wallet of deps.wallets) {
+    if (!wallet.isEnabled()) continue;
+    await deps.outbox.enqueue({
+      type: WALLET_REVOKE,
+      dedupeKey: walletRevokeKey(cardId, wallet.kind),
+      payload: { cardId, wallet: wallet.kind },
+    });
+  }
+}
+
 export type HandlerResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Retire one card's pass.
+ *
+ * Unlike a sync, this does NOT read the card back: by the time it runs there is deliberately no
+ * customer left to describe, and a read that found nothing would look just like a card that had
+ * been deleted. The card id is all the Wallet needs to empty and expire the object, so that is
+ * all this carries.
+ */
+export async function handleWalletRevoke(
+  deps: Pick<WalletPushDeps, "wallets">,
+  payload: Record<string, unknown>,
+): Promise<HandlerResult> {
+  const cardId = typeof payload.cardId === "string" ? payload.cardId : null;
+  const kind = payload.wallet as WalletKind | undefined;
+  if (!cardId || !kind) return { ok: false, error: "Event is missing a card or a wallet." };
+
+  const wallet = deps.wallets.find((w) => w.kind === kind);
+  if (!wallet || !wallet.isEnabled()) return { ok: true };
+
+  try {
+    await wallet.revokePass(cardId);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: summariseError(error) };
+  }
+}
 
 /** Bring one card's pass up to date, from the card's CURRENT state. */
 export async function handleWalletSync(
@@ -101,10 +150,15 @@ export async function drainOutbox(
   result.claimed = events.length;
 
   for (const event of events) {
-    const outcome =
-      event.type === WALLET_SYNC
-        ? await handleWalletSync(deps, event.payload)
-        : { ok: false as const, error: `No handler for "${event.type}".` };
+    let outcome: HandlerResult;
+    if (event.type === WALLET_SYNC) {
+      outcome = await handleWalletSync(deps, event.payload);
+    } else if (event.type === WALLET_REVOKE) {
+      outcome = await handleWalletRevoke(deps, event.payload);
+    } else {
+      // Retried, not discarded: a deploy that drops a handler must not lose queued work.
+      outcome = { ok: false, error: `No handler for "${event.type}".` };
+    }
 
     if (outcome.ok) {
       await deps.outbox.done(event.id, deps.clock.now());

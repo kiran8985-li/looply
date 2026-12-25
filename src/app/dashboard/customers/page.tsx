@@ -43,6 +43,9 @@ export default async function CustomersPage({
       token: customer.token,
       customerName: customer.customerName,
       mobile: customer.mobile,
+      erasedAt: customer.erasedAt
+        ? formatLocal(customer.erasedAt, staff.venueTimeZone)
+        : null,
       stamps: customer.stamps,
       stampCount: customer.stampCount,
       status: customer.status,
@@ -70,7 +73,7 @@ export default async function CustomersPage({
         </button>
       </form>
 
-      <CustomerList rows={rows} query={query} />
+      <CustomerList rows={rows} query={query} isManager={staff.role === "manager"} />
     </div>
   );
 }

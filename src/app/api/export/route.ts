@@ -52,7 +52,8 @@ export async function GET(request: NextRequest) {
       rows.map((row) => [
         row.cardCode,
         row.customerName,
-        row.mobile,
+        // Blank, not "null": an erased customer has no number, and the CSV should read that way.
+        row.mobile ?? "",
         row.stamps,
         row.status,
         formatLocal(row.registeredAt, timeZone),

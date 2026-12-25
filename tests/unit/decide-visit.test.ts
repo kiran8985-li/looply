@@ -72,7 +72,7 @@ function cardView(over: Partial<CardView> = {}): CardView {
       latitude: null,
       longitude: null,
     },
-    customer: { id: "customer-1", fullName: "Demo Alex" },
+    customer: { id: "customer-1", fullName: "Demo Alex", erasedAt: null },
     visits: [],
     approvedDates: [],
     ...over,
@@ -116,6 +116,8 @@ function fakeDeps(over: { view?: CardView | null; visitStatus?: "pending" | "app
           code === "WEL-0001" && view && scope.organisationId === view.venue.organisationId
             ? view
             : null,
+        // Erasure is not what these tests are about; the fake only has to satisfy the port.
+        eraseCustomer: async () => ({ ok: false as const, code: "not_found" as const }),
       },
       visits: {
         byId: async (scope: { organisationId: string }, visitId: string) =>
@@ -275,6 +277,7 @@ describe("approveVisit", () => {
       kind: "google",
       isEnabled: () => true,
       addToWalletUrl: async () => "https://example.invalid",
+      revokePass: async () => {},
       updatePass: async () => {
         throw new Error("the request must never wait on this");
       },
@@ -296,6 +299,7 @@ describe("approveVisit", () => {
       kind: "apple",
       isEnabled: () => false,
       addToWalletUrl: async () => null,
+      revokePass: async () => {},
       updatePass: async () => undefined,
     };
     const f = fakeDeps({ wallets: [wallet] });
@@ -308,6 +312,7 @@ describe("approveVisit", () => {
       kind,
       isEnabled: () => true,
       addToWalletUrl: async () => null,
+      revokePass: async () => {},
       updatePass: async () => undefined,
     });
     const f = fakeDeps({ wallets: [make("apple"), make("google")] });

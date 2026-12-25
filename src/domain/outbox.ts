@@ -33,6 +33,10 @@ export function afterFailure(attemptsSoFar: number, now: Date): AfterFailure {
  * Ten stamps on one card in a day need one Wallet push, not ten: they all describe the same
  * thing, "this card's pass is out of date".
  */
+export function walletRevokeKey(cardId: string, wallet: string): string {
+  return `wallet.revoke:${cardId}:${wallet}`;
+}
+
 export function walletSyncKey(cardId: string, wallet: string): string {
   return `wallet.sync:${cardId}:${wallet}`;
 }

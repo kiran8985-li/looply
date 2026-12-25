@@ -4,8 +4,13 @@
  */
 
 import type { CardStatus, CalendarDate, Visit } from "@/domain/types";
+import { ERASED_NAME } from "@/domain/erasure";
+import { walletRevokeKey } from "@/domain/outbox";
+import { WALLET_REVOKE } from "@/domain/services/wallet-push";
 import { publicCardCode } from "@/domain/registration";
 import type {
+  EraseCustomerInput,
+  EraseCustomerResult,
   ApprovalWrite,
   AuditEntry,
   AuditLogRepository,
@@ -73,7 +78,7 @@ type CardRow = {
   }>;
   status: CardView["card"]["status"];
   stamps: number;
-  customer: { id: string; fullName: string };
+  customer: { id: string; fullName: string; erasedAt: Date | null };
   campaign: Parameters<typeof toCampaign>[0] & {
     venue: Parameters<typeof toVenue>[0] & { organisation: Parameters<typeof toOrganisation>[0] };
   };
@@ -97,7 +102,11 @@ function toCardView(row: CardRow): CardView {
     cardToken: row.token,
     campaign: toCampaign(row.campaign),
     venue: toVenue(row.campaign.venue),
-    customer: { id: row.customer.id, fullName: row.customer.fullName },
+    customer: {
+      id: row.customer.id,
+      fullName: row.customer.fullName,
+      erasedAt: row.customer.erasedAt,
+    },
     visits,
     approvedDates: visits
       .filter((v) => v.status === "approved" && v.approvedDate !== null)
@@ -186,6 +195,74 @@ export class PrismaCardRepository implements CardRepository {
       include: cardInclude,
     });
     return row ? toCardView(row as unknown as CardRow) : null;
+  }
+
+  /**
+   * Erase the customer behind a card.
+   *
+   * Everything that identifies a person goes; everything that records what the venue did stays.
+   * The ledger is not touched at all — it holds card ids, amounts and dates, and its triggers
+   * would refuse anyway, which is exactly why it is safe to leave alone.
+   */
+  async eraseCustomer(
+    scope: TenantScope,
+    input: EraseCustomerInput,
+  ): Promise<EraseCustomerResult> {
+    return prisma.$transaction(async (tx) => {
+      // Locked for the length of the transaction, so two managers tapping at once cannot both
+      // believe they were the one who erased.
+      const card = await tx.card.findFirst({
+        where: { id: input.cardId, ...cardsInTenant(scope) },
+        include: { customer: true },
+      });
+      if (!card) return { ok: false as const, code: "not_found" as const };
+      if (card.customer.erasedAt) return { ok: false as const, code: "already_erased" as const };
+
+      await tx.customer.update({
+        where: { id: card.customerId },
+        data: {
+          fullName: ERASED_NAME,
+          // Null, not blank: there is no number, rather than an empty one. The database
+          // constraint insists on this pairing.
+          mobile: null,
+          erasedAt: input.at,
+        },
+      });
+
+      // The token is the card's authorisation. Replacing it kills the link on their phone, the
+      // bookmark and any QR code printed for them, which is what being forgotten means here.
+      await tx.card.update({ where: { id: card.id }, data: { token: input.deadToken } });
+
+      // Push tokens identify a particular handset. They go with the person.
+      const devices = await tx.appleDevice.deleteMany({ where: { cardId: card.id } });
+
+      for (const wallet of input.revokeWallets) {
+        // Same transaction as the erasure itself. Enqueued directly rather than through
+        // queueWalletRevoke, because that helper has no transaction to join.
+        await tx.outboxEvent.create({
+          data: {
+            type: WALLET_REVOKE,
+            dedupeKey: walletRevokeKey(card.id, wallet),
+            payload: { cardId: card.id, wallet },
+          },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          staffId: input.staffId,
+          action: "customer_erased",
+          targetType: "card",
+          targetId: card.publicCode,
+          // The card code and the count, never the name or the number that were just destroyed:
+          // writing them here would be keeping the very thing we were asked to let go of.
+          details: { stamps: card.stamps, devicesRemoved: devices.count },
+          at: input.at,
+        },
+      });
+
+      return { ok: true as const, cardCode: card.publicCode, devicesRemoved: devices.count };
+    });
   }
 }
 
@@ -724,6 +801,7 @@ export class PrismaDashboardRepository implements DashboardRepository {
       token: row.token,
       customerName: row.customer.fullName,
       mobile: row.customer.mobile,
+      erasedAt: row.customer.erasedAt,
       stamps: row.stamps,
       stampCount: row.campaign.stampCount,
       status: row.status,

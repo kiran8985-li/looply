@@ -9,8 +9,9 @@
  */
 
 import Link from "next/link";
-import { useActionState } from "react";
-import { handOverRewardAction, type RewardState } from "./actions";
+import { useActionState, useState } from "react";
+import { erasureWarning } from "@/domain/erasure";
+import { eraseCustomerAction, handOverRewardAction, type EraseState, type RewardState } from "./actions";
 
 export type Reward =
   | { state: "ready"; rewardLabel: string; lapsesOn: string | null }
@@ -23,7 +24,9 @@ export type Row = {
   cardCode: string;
   token: string;
   customerName: string;
-  mobile: string;
+  /** Null once erased: the row stays, the number does not. */
+  mobile: string | null;
+  erasedAt: string | null;
   stamps: number;
   stampCount: number;
   status: "active" | "completed" | "expired";
@@ -32,14 +35,95 @@ export type Row = {
   reward: Reward;
 };
 
+/**
+ * What a manager sees before erasing someone.
+ *
+ * Typing the card code is the second confirmation. A plain "Are you sure?" on a counter tablet
+ * is two taps in the same place, and this is the one action in the product with no undo.
+ */
+function ErasePanel({
+  row,
+  busy,
+  submit,
+  onCancel,
+}: {
+  row: Row;
+  busy: boolean;
+  submit: (form: FormData) => void;
+  onCancel: () => void;
+}) {
+  const [typed, setTyped] = useState("");
+  const matches = typed.trim().toUpperCase() === row.cardCode.toUpperCase();
+
+  return (
+    <form action={submit} className="mt-3 rounded-xl border-2 border-red-300 bg-red-50 p-4">
+      <input type="hidden" name="cardId" value={row.cardId} />
+      <h4 className="text-sm font-bold text-red-900">Erase this customer</h4>
+      <ul className="mt-2 space-y-1 text-sm text-red-900">
+        {erasureWarning({
+          customerName: row.customerName,
+          cardCode: row.cardCode,
+          stamps: row.stamps,
+          rewardOwed: row.reward.state === "ready",
+        }).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+
+      <label className="mt-3 block text-sm font-semibold text-red-900" htmlFor={`c-${row.cardId}`}>
+        Type {row.cardCode} to confirm
+      </label>
+      <input
+        id={`c-${row.cardId}`}
+        name="confirmCode"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+        autoComplete="off"
+        className="mt-1 w-full max-w-60 rounded-lg border border-red-300 bg-white px-3 py-2 text-base"
+      />
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="submit"
+          disabled={busy || !matches}
+          className="rounded-xl bg-red-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40"
+        >
+          {busy ? "Erasing…" : "Erase for ever"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-xl border-2 border-red-300 px-4 py-2.5 text-sm font-bold text-red-900"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 const STATUS_STYLE: Record<Row["status"], string> = {
   active: "bg-merkur-deep/10",
   completed: "bg-merkur-sun/30",
   expired: "bg-red-100 text-red-800",
 };
 
-export function CustomerList({ rows, query }: { rows: Row[]; query: string }) {
+export function CustomerList({
+  rows,
+  query,
+  isManager,
+}: {
+  rows: Row[];
+  query: string;
+  isManager: boolean;
+}) {
   const [state, submit, busy] = useActionState<RewardState, FormData>(handOverRewardAction, null);
+  const [erase, eraseSubmit, erasing] = useActionState<EraseState, FormData>(
+    eraseCustomerAction,
+    null,
+  );
+  /** The one row whose erasure panel is open. Only ever one: this is not a bulk action. */
+  const [erasingCardId, setErasingCardId] = useState<string | null>(null);
 
   if (rows.length === 0) {
     return (
@@ -51,6 +135,17 @@ export function CustomerList({ rows, query }: { rows: Row[]; query: string }) {
 
   return (
     <>
+      {erase ? (
+        <p
+          role="status"
+          className={`mt-4 rounded-xl p-3 text-sm font-semibold ${
+            erase.ok ? "bg-merkur-deep/10" : "bg-red-50 text-red-800"
+          }`}
+        >
+          {erase.message}
+        </p>
+      ) : null}
+
       {state ? (
         <p
           role="status"
@@ -67,10 +162,23 @@ export function CustomerList({ rows, query }: { rows: Row[]; query: string }) {
           <li key={row.cardId} className="rounded-xl bg-white p-4 shadow-sm">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-base font-bold">{row.customerName}</p>
-                <p className="text-sm text-merkur-deep/70">
-                  {row.cardCode} · {row.mobile}
+                <p className="text-base font-bold">
+                  {row.erasedAt ? (
+                    <span className="text-merkur-deep/50 italic">Erased customer</span>
+                  ) : (
+                    row.customerName
+                  )}
                 </p>
+                <p className="text-sm text-merkur-deep/70">
+                  {row.cardCode}
+                  {row.mobile ? ` · ${row.mobile}` : ""}
+                </p>
+                {row.erasedAt ? (
+                  <p className="mt-1 text-xs text-merkur-deep/60">
+                    Erased {row.erasedAt}. The stamps below are what the venue did, kept without
+                    anyone&rsquo;s name on them.
+                  </p>
+                ) : null}
                 <p className="mt-1 text-xs text-merkur-deep/60">
                   {row.lastVisit ? `Last stamp ${row.lastVisit}` : "No stamps yet"}
                   {row.pending > 0 ? ` · ${row.pending} waiting for approval` : ""}
@@ -85,12 +193,14 @@ export function CustomerList({ rows, query }: { rows: Row[]; query: string }) {
                 >
                   {row.status}
                 </span>
-                <Link
-                  href={`/card/${row.token}`}
-                  className="rounded-lg border-2 border-merkur-deep/20 px-3 py-1.5 text-sm font-bold"
-                >
-                  View card
-                </Link>
+                {row.erasedAt ? null : (
+                  <Link
+                    href={`/card/${row.token}`}
+                    className="rounded-lg border-2 border-merkur-deep/20 px-3 py-1.5 text-sm font-bold"
+                  >
+                    View card
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -122,6 +232,25 @@ export function CustomerList({ rows, query }: { rows: Row[]; query: string }) {
               <p className="mt-3 rounded-xl bg-merkur-deep/5 p-3 text-sm text-merkur-deep/70">
                 {row.reward.rewardLabel} lapsed before it was collected.
               </p>
+            ) : null}
+
+            {isManager && !row.erasedAt ? (
+              erasingCardId === row.cardId ? (
+                <ErasePanel
+                  row={row}
+                  busy={erasing}
+                  submit={eraseSubmit}
+                  onCancel={() => setErasingCardId(null)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setErasingCardId(row.cardId)}
+                  className="mt-3 text-sm font-semibold text-red-700 underline underline-offset-4"
+                >
+                  Erase this customer
+                </button>
+              )
             ) : null}
           </li>
         ))}

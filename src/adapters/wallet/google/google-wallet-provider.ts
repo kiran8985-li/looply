@@ -120,4 +120,30 @@ export class GoogleWalletProvider implements WalletProvider {
       validTimeInterval: payload.validTimeInterval,
     });
   }
+
+  /**
+   * Empty and expire the pass of an erased customer.
+   *
+   * Google keeps no "delete this object" call, so the pass is overwritten with nothing and set
+   * to EXPIRED: the holder sees a dead card, and the copy of their name that was sitting on
+   * Google's servers is gone. Every field that could identify anyone is named here explicitly,
+   * rather than patched from a payload, so that adding a field to the pass later cannot quietly
+   * leave it behind on an erased one.
+   */
+  async revokePass(cardId: string): Promise<void> {
+    if (!this.isEnabled()) return;
+
+    const api = this.client();
+    const objectId = objectIdFor(this.issuerId(), cardId);
+    if (!(await api.getObject(objectId))) return;
+
+    await api.patchObject(objectId, {
+      state: "EXPIRED",
+      accountName: "",
+      accountId: "",
+      barcode: undefined,
+      textModulesData: [],
+      linksModuleData: { uris: [] },
+    });
+  }
 }

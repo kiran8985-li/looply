@@ -162,8 +162,12 @@ model Campaign {
 model Customer {
   id        String   @id @default(uuid()) @db.Uuid
   fullName  String   @map("full_name")
-  mobile    String
+  /// Null once erased: there is no number left to hold, not an empty one.
+  mobile    String?
   consentAt DateTime @map("consent_at") @db.Timestamptz(3)
+  /// When this person asked to be forgotten and was. The row stays so the card's ledger still
+  /// has something to hang from; what identified them does not. See src/domain/erasure.ts.
+  erasedAt  DateTime? @map("erased_at") @db.Timestamptz(3)
   /// How the agreement was taken. Existing rows are `self`: that is what they were.
   consentMethod ConsentMethod @default(self) @map("consent_method")
   /// The staff member at the counter when it was taken, for a tablet registration. Null when

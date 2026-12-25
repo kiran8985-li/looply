@@ -26,7 +26,11 @@ export default async function SignInPage() {
 
       {auth.kind === "unavailable" ? (
         <p className="mt-8 rounded-xl bg-white p-4 text-sm shadow-sm">
-          Staff sign-in is not configured yet. Add the Supabase keys to switch it on.
+          Staff sign-in is not switched on for this deployment. There are two ways to switch it
+          on, both set in your host&rsquo;s environment variables and applied by a redeploy:
+          set <code className="font-mono font-semibold">DEMO_MODE</code> to{" "}
+          <code className="font-mono font-semibold">true</code> for a demo that signs in with an
+          email and no password, or add the Supabase keys for real accounts with passwords.
         </p>
       ) : (
         <>

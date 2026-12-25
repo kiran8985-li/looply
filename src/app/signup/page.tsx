@@ -14,11 +14,19 @@ export default async function SignUpPage() {
       <main className="mx-auto max-w-md px-5 py-16">
         <h1 className="text-2xl font-bold">Sign-up is closed here</h1>
         <p className="mt-3 text-sm text-merkur-deep/80">
-          This deployment does not take new businesses. If you have an account already, you can{" "}
+          This deployment does not take new businesses, because a live site does not let a passer-by
+          create an account. If you have one already, you can{" "}
           <Link href="/sign-in" className="font-semibold underline">
             sign in
           </Link>
           .
+        </p>
+        <p className="mt-4 rounded-xl bg-merkur-deep/5 p-4 text-sm text-merkur-deep/80">
+          <span className="font-semibold">Running this deployment yourself?</span> To open sign-up
+          for a demo, set the environment variable{" "}
+          <code className="font-mono font-semibold">DEMO_MODE</code> to{" "}
+          <code className="font-mono font-semibold">true</code> on your host and redeploy. A new
+          variable only takes effect on the next build, never on the site already running.
         </p>
       </main>
     );

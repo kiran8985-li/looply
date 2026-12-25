@@ -15,7 +15,9 @@ export class UnavailableStaffAuth implements StaffAuth {
   async signIn(): Promise<SignInResult> {
     return {
       ok: false,
-      message: "Staff sign-in is not configured yet. Add the Supabase keys to switch it on.",
+      message:
+        "Staff sign-in is not switched on. Set DEMO_MODE=true for a demo deployment, or add the " +
+        "Supabase keys for real accounts, then redeploy.",
     };
   }
 

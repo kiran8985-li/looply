@@ -361,6 +361,92 @@ describeDb("database-level rules", () => {
       }),
     ).rejects.toThrow();
   });
+  describe("consent records", () => {
+    it("refuses a tablet agreement that names nobody", async () => {
+      // "Taken on the tablet" with no staff member is a claim with no one behind it.
+      await expect(
+        prisma.customer.create({
+          data: {
+            fullName: "Demo Nobody",
+            mobile: "+447700900999",
+            consentAt: new Date(),
+            consentMethod: "venue_tablet",
+            registeredByStaffId: null,
+          },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it("refuses a self agreement that names a staff member", async () => {
+      // Nobody was serving them, so naming someone would be inventing a witness.
+      const staff = await prisma.staff.findFirstOrThrow();
+      await expect(
+        prisma.customer.create({
+          data: {
+            fullName: "Demo Nobody",
+            mobile: "+447700900998",
+            consentAt: new Date(),
+            consentMethod: "self",
+            registeredByStaffId: staff.id,
+          },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it("accepts the two honest shapes", async () => {
+      const staff = await prisma.staff.findFirstOrThrow();
+      const own = await prisma.customer.create({
+        data: { fullName: "Demo Own", mobile: "+447700900997", consentAt: new Date() },
+      });
+      expect(own.consentMethod).toBe("self");
+
+      const counter = await prisma.customer.create({
+        data: {
+          fullName: "Demo Counter",
+          mobile: "+447700900996",
+          consentAt: new Date(),
+          consentMethod: "venue_tablet",
+          registeredByStaffId: staff.id,
+        },
+      });
+      expect(counter.registeredByStaffId).toBe(staff.id);
+
+      await prisma.customer.deleteMany({ where: { id: { in: [own.id, counter.id] } } });
+    });
+
+    it("keeps the record when the staff member is deleted", async () => {
+      // A leaver must not take the evidence with them, and must not block their own deletion.
+      const venue = await prisma.venue.findFirstOrThrow();
+      const leaver = await prisma.staff.create({
+        data: {
+          authUserId: `leaver-${randomUUID()}`,
+          name: "Demo Leaver",
+          role: "staff",
+          organisationId: venue.organisationId,
+          venueId: venue.id,
+        },
+      });
+      const c = await prisma.customer.create({
+        data: {
+          fullName: "Demo Served",
+          mobile: "+447700900995",
+          consentAt: new Date(),
+          consentMethod: "venue_tablet",
+          registeredByStaffId: leaver.id,
+        },
+      });
+
+      // A leaver must not be held in place by history, and must not take it with them.
+      await prisma.staff.delete({ where: { id: leaver.id } });
+      const after = await prisma.customer.findUniqueOrThrow({ where: { id: c.id } });
+      // Their name is gone, but the fact that it was taken at a counter is not.
+      expect(after.consentMethod).toBe("venue_tablet");
+      expect(after.registeredByStaffId).toBeNull();
+
+      await prisma.customer.delete({ where: { id: c.id } });
+    });
+  });
+
   describe("the outbox", () => {
     it("keeps at most one pending event per dedupe key", async () => {
       const key = `wallet.sync:${randomUUID()}:google`;

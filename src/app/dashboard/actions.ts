@@ -12,6 +12,7 @@ import { getContainer } from "@/config/container";
 import { approveVisit, rejectVisit, scanAndApprove, voidStamp } from "@/domain/services/decide-visit";
 import { campaignChanges, checkCampaignEdit } from "@/domain/services/edit-campaign";
 import { sectorAllowsRewards } from "@/domain/services/redeem-reward";
+import { registerCustomer } from "@/domain/services/register-customer";
 import { scopeOf, type StaffMember } from "@/ports/auth";
 
 async function requireStaff(): Promise<StaffMember> {
@@ -237,4 +238,78 @@ export async function saveCampaignAction(_prev: ActionState, form: FormData): Pr
   revalidatePath("/dashboard/campaign");
   revalidatePath("/dashboard");
   return { ok: true, message: "Campaign saved. Saved passes update on their next stamp." };
+}
+
+/**
+ * Registering a customer at the counter.
+ *
+ * The staff member types the name and number, but the CUSTOMER taps agree, on this tablet, in
+ * front of them. That distinction is the whole point: a staff member asserting that somebody
+ * agreed is not that person agreeing, and if it is ever questioned it is the only thing that
+ * matters. So the agreement is recorded as taken on the venue tablet, with the staff member who
+ * was serving named beside it.
+ */
+export type RegisterState = {
+  ok: boolean;
+  message: string;
+  field?: "fullName" | "mobile" | "consent";
+  /** Set when a card now exists: what the screen shows the customer. */
+  card?: { token: string; publicCode: string; name: string; existing: boolean };
+};
+
+export async function registerCustomerAction(
+  _previous: RegisterState,
+  form: FormData,
+): Promise<RegisterState> {
+  const staff = await requireStaff();
+  const c = getContainer();
+
+  const parsed = z
+    .object({
+      fullName: z.string().max(200).default(""),
+      mobile: z.string().max(40).default(""),
+      consent: z.string().optional(),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, message: "Please check the form and try again." };
+
+  const outcome = await registerCustomer(
+    { campaigns: c.campaigns, registrations: c.registrations, clock: c.clock, newToken: c.newToken },
+    {
+      venueSlug: staff.venueSlug,
+      fields: {
+        fullName: parsed.data.fullName,
+        mobile: parsed.data.mobile,
+        consent: parsed.data.consent === "yes",
+      },
+      consentTaking: { method: "venue_tablet", staffId: staff.id },
+    },
+  );
+
+  if (!outcome.ok) return { ok: false, message: outcome.message, field: outcome.field };
+
+  await c.auditLog.record({
+    staffId: staff.id,
+    action: "customer_registered_at_counter",
+    targetType: "card",
+    targetId: outcome.publicCode,
+    // The name is already on the card; the number is not repeated here (CLAUDE.md section 8).
+    details: { existing: outcome.existing, consentMethod: "venue_tablet" },
+    at: c.clock.now(),
+  });
+
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/customers");
+  return {
+    ok: true,
+    message: outcome.existing
+      ? "They already had a card here — this is it."
+      : "Card created. Ask them to scan the code.",
+    card: {
+      token: outcome.token,
+      publicCode: outcome.publicCode,
+      name: parsed.data.fullName.trim().replace(/\s+/g, " "),
+      existing: outcome.existing,
+    },
+  };
 }

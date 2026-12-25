@@ -37,7 +37,18 @@ export async function GET(request: NextRequest) {
     const rows = await dashboard.exportCustomers(scopeOf(staff), staff.venueSlug);
     rowCount = rows.length;
     csv = toCsv(
-      ["Card code", "Name", "Mobile", "Stamps", "Status", "Registered", "Consented", "Last stamp"],
+      [
+        "Card code",
+        "Name",
+        "Mobile",
+        "Stamps",
+        "Status",
+        "Registered",
+        "Consented",
+        "How they agreed",
+        "Staff present",
+        "Last stamp",
+      ],
       rows.map((row) => [
         row.cardCode,
         row.customerName,
@@ -46,6 +57,8 @@ export async function GET(request: NextRequest) {
         row.status,
         formatLocal(row.registeredAt, timeZone),
         formatLocal(row.consentAt, timeZone),
+        row.consentMethod === "venue_tablet" ? "On the venue tablet" : "On their own phone",
+        row.registeredByName ?? "",
         row.lastStampAt ? formatLocal(row.lastStampAt, timeZone) : "",
       ]),
     );

@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const TABS = [
   { href: "/dashboard", label: "Today", managerOnly: false },
+  { href: "/dashboard/new-customer", label: "New customer", managerOnly: false },
   { href: "/dashboard/customers", label: "Customers", managerOnly: false },
   { href: "/dashboard/activity", label: "Activity", managerOnly: false },
   { href: "/dashboard/campaign", label: "Campaign", managerOnly: true },

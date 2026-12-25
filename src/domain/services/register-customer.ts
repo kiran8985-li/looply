@@ -4,7 +4,13 @@
  */
 
 import { campaignPhase } from "../campaign";
-import { checkRegistration, registrationVisitPlan, type RegistrationFields } from "../registration";
+import {
+  checkRegistration,
+  consentStaffId,
+  registrationVisitPlan,
+  type ConsentTaking,
+  type RegistrationFields,
+} from "../registration";
 import type { Clock } from "@/ports/clock";
 import type { CampaignRepository, RegistrationStore } from "@/ports/repositories";
 
@@ -26,7 +32,12 @@ export type RegisterDeps = {
 
 export async function registerCustomer(
   deps: RegisterDeps,
-  input: { venueSlug: string; fields: RegistrationFields },
+  input: {
+    venueSlug: string;
+    fields: RegistrationFields;
+    /** Defaults to the customer on their own phone, which is how the public page registers. */
+    consentTaking?: ConsentTaking;
+  },
 ): Promise<RegisterOutcome> {
   const checked = checkRegistration(input.fields);
   if (!checked.valid) {
@@ -47,12 +58,15 @@ export async function registerCustomer(
     return { ok: false, code: "campaign_ended", message: "This card has finished. Ask staff about the next one." };
   }
 
+  const taking: ConsentTaking = input.consentTaking ?? { method: "self" };
   const result = await deps.registrations.register({
     campaignId: found.campaign.id,
     venueSlug: found.venue.slug,
     fullName: checked.fullName,
     mobile: checked.mobile,
     consentAt: now,
+    consentMethod: taking.method,
+    registeredByStaffId: consentStaffId(taking),
     token: deps.newToken(),
     firstVisitSource: registrationVisitPlan()?.source ?? null,
   });

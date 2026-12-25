@@ -594,7 +594,7 @@ export class PrismaDashboardRepository implements DashboardRepository {
       where: { campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } } },
       orderBy: { publicCode: "asc" },
       include: {
-        customer: true,
+        customer: { include: { registeredBy: { select: { name: true } } } },
         visits: { where: { status: "approved" }, orderBy: { decidedAt: "desc" }, take: 1 },
       },
     });
@@ -606,6 +606,8 @@ export class PrismaDashboardRepository implements DashboardRepository {
       status: row.status,
       registeredAt: row.createdAt,
       consentAt: row.customer.consentAt,
+      consentMethod: row.customer.consentMethod,
+      registeredByName: row.customer.registeredBy?.name ?? null,
       lastStampAt: row.visits[0]?.decidedAt ?? null,
     }));
   }

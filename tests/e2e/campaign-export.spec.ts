@@ -140,9 +140,13 @@ test.describe("export", () => {
     expect(response.headers()["content-disposition"]).toContain("looply-demo-customers-");
 
     const body = await response.text();
-    expect(body.split("\r\n")[0]).toBe(
-      "Card code,Name,Mobile,Stamps,Status,Registered,Consented,Last stamp",
+    const lines = body.split("\r\n");
+    expect(lines[0]).toBe(
+      "Card code,Name,Mobile,Stamps,Status,Registered,Consented," +
+        "How they agreed,Staff present,Last stamp",
     );
+    // Seeded customers registered themselves, so no staff member is named against them.
+    expect(lines[1]).toContain("On their own phone");
   });
 
   test("a manager downloads the visits file", async ({ page }) => {
@@ -164,7 +168,10 @@ test.describe("export", () => {
     );
     // The seeded full card's six stamps read as a statement: +1 each, balance climbing to six.
     // The "When" column is quoted and holds a comma, so these match on shape, not on a split.
-    const full = lines.filter((line) => line.includes("DEM-FULL"));
+    //
+    // Only the stamps: whether this card has also been redeemed depends on which other specs
+    // have run, and a ledger that grows is the point of it. The six stamps never change.
+    const full = lines.filter((line) => /DEM-FULL,Demo Full,stamp,/.test(line));
     expect(full).toHaveLength(6);
     expect(full[0]).toMatch(/DEM-FULL,Demo Full,stamp,'\+1,1,/);
     expect(full[5]).toMatch(/DEM-FULL,Demo Full,stamp,'\+1,6,/);

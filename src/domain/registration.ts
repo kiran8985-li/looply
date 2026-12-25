@@ -28,6 +28,23 @@ export function publicCardCode(venueSlug: string, sequence: number): string {
 
 export type RegistrationFields = { fullName: string; mobile: string; consent: boolean };
 
+/**
+ * Who did the agreeing, and in front of whom.
+ *
+ * There is deliberately no shape meaning "staff ticked it for them". A member of staff saying a
+ * customer agreed is not the customer agreeing, and if it is ever questioned, the difference is
+ * the only thing that matters. So the customer taps it either way: on their own phone, or on the
+ * counter tablet while the staff member who served them is named.
+ */
+export type ConsentTaking =
+  | { method: "self" }
+  | { method: "venue_tablet"; staffId: string };
+
+/** The one field a tablet registration must carry that a self-registration must not. */
+export function consentStaffId(taking: ConsentTaking): string | null {
+  return taking.method === "venue_tablet" ? taking.staffId : null;
+}
+
 export type RegistrationCheck =
   | { valid: true; fullName: string; mobile: string }
   | { valid: false; field: "fullName" | "mobile" | "consent"; message: string };

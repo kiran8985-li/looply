@@ -126,6 +126,9 @@ export type RegistrationInput = {
   /** Normalised to +447… */
   mobile: string;
   consentAt: Date;
+  consentMethod: "self" | "venue_tablet";
+  /** Set only for a tablet registration: the staff member who was serving. */
+  registeredByStaffId: string | null;
   token: string;
   /** Null when registration is not counted as a visit. */
   firstVisitSource: VisitSource | null;
@@ -322,6 +325,9 @@ export type CustomerExportRow = {
   status: CardStatus;
   registeredAt: Date;
   consentAt: Date;
+  consentMethod: "self" | "venue_tablet";
+  /** The staff member who was serving when a tablet registration was taken. */
+  registeredByName: string | null;
   lastStampAt: Date | null;
 };
 

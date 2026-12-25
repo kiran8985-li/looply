@@ -50,6 +50,21 @@ enum Sector {
 }
 
 /// Why a stamp balance moved.
+/// How a customer's agreement to the privacy notice was taken.
+///
+/// It matters who did the agreeing. `self` is the customer on their own phone, which is the
+/// strongest. `venue_tablet` is the customer tapping agree on the counter tablet, in front of
+/// the staff member who served them — still the customer's own act, which is the point. There
+/// is deliberately NO value meaning "staff said so on the customer's behalf".
+enum ConsentMethod {
+  /// The customer filled the form in on their own phone.
+  self
+  /// The customer tapped agree on the venue's tablet, with staff present.
+  venue_tablet
+
+  @@map("consent_method")
+}
+
 enum OutboxStatus {
   /// Waiting to be handled, or waiting for its backoff to expire.
   pending
@@ -149,6 +164,12 @@ model Customer {
   fullName  String   @map("full_name")
   mobile    String
   consentAt DateTime @map("consent_at") @db.Timestamptz(3)
+  /// How the agreement was taken. Existing rows are `self`: that is what they were.
+  consentMethod ConsentMethod @default(self) @map("consent_method")
+  /// The staff member at the counter when it was taken, for a tablet registration. Null when
+  /// the customer did it on their own phone, because no one was serving them.
+  registeredByStaffId String? @map("registered_by_staff_id") @db.Uuid
+  registeredBy        Staff?  @relation(fields: [registeredByStaffId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   cards     Card[]
 
@@ -271,6 +292,7 @@ model Staff {
   redemptions Redemption[]
   auditLog    AuditLog[]
   sessions    StaffSession[]
+  registered  Customer[]
 
   @@index([venueId])
   @@index([organisationId])

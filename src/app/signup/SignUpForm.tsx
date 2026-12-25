@@ -1,13 +1,14 @@
 "use client";
 
 import { useActionState } from "react";
+import { MIN_PASSWORD_LENGTH } from "@/domain/passwords";
 import { COMMON_TIME_ZONES } from "@/domain/calendar";
 import { signUpAction, type SignUpState } from "./actions";
 
 const FIELD =
   "mt-1 w-full rounded-xl border border-merkur-deep/20 bg-white px-3 py-3 text-base";
 
-export function SignUpForm() {
+export function SignUpForm({ withPassword }: { withPassword: boolean }) {
   const [state, submit, pending] = useActionState<SignUpState, FormData>(signUpAction, null);
 
   return (
@@ -89,6 +90,44 @@ export function SignUpForm() {
           />
         </div>
       </div>
+
+      {withPassword ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="password" className="block text-sm font-semibold">
+              Choose a password
+            </label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              minLength={MIN_PASSWORD_LENGTH}
+              autoComplete="new-password"
+              aria-invalid={state?.field === "password"}
+              className={FIELD}
+            />
+            <p className="mt-1 text-xs text-merkur-deep/60">
+              At least {MIN_PASSWORD_LENGTH} characters. A few words you will remember.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="passwordAgain" className="block text-sm font-semibold">
+              Again
+            </label>
+            <input
+              id="passwordAgain"
+              name="passwordAgain"
+              type="password"
+              required
+              minLength={MIN_PASSWORD_LENGTH}
+              autoComplete="new-password"
+              aria-invalid={state?.field === "passwordAgain"}
+              className={FIELD}
+            />
+          </div>
+        </div>
+      ) : null}
 
       <div>
         <label htmlFor="stampCount" className="block text-sm font-semibold">

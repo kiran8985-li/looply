@@ -24,9 +24,12 @@ import { isGoogleWalletEnabled } from "./features";
 import { newCardToken } from "@/lib/tokens";
 import { DevStaffAuth } from "@/adapters/auth/dev/dev-staff-auth";
 import { SupabaseStaffAuth } from "@/adapters/auth/supabase/supabase-staff-auth";
+import { SupabaseStaffAccounts } from "@/adapters/auth/supabase/supabase-staff-accounts";
+import { UnavailableStaffAccounts } from "@/adapters/auth/unavailable-staff-accounts";
 import { UnavailableStaffAuth } from "@/adapters/auth/unavailable-staff-auth";
-import { isDemoMode, isSupabaseAuthConfigured } from "./features";
+import { isDemoMode, isPasswordSignInConfigured, isSupabaseAuthConfigured } from "./features";
 import type { StaffAuth } from "@/ports/auth";
+import type { StaffAccounts } from "@/ports/staff-accounts";
 import type {
   AuditLogRepository,
   DashboardRepository,
@@ -55,6 +58,7 @@ export type Container = {
   auditLog: AuditLogRepository;
   dashboard: DashboardRepository;
   auth: StaffAuth;
+  accounts: StaffAccounts;
   wallets: WalletProvider[];
   outbox: OutboxRepository;
   clock: Clock;
@@ -91,6 +95,9 @@ export function getContainer(): Container {
     auditLog: new PrismaAuditLogRepository(),
     dashboard: new PrismaDashboardRepository(),
     auth: chooseStaffAuth(),
+    accounts: isPasswordSignInConfigured()
+      ? new SupabaseStaffAccounts()
+      : new UnavailableStaffAccounts(),
     // Apple Wallet is deferred (owner, 20 Dec 2026), so only Google is wired up. Until its
     // variables are present it stays switched off and the web card carries the stamps alone.
     wallets: [

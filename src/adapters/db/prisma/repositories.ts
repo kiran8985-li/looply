@@ -280,6 +280,14 @@ export class PrismaCardRepository implements CardRepository {
 }
 
 export class PrismaStaffRepository implements StaffRepository {
+  async authUserIdOf(scope: TenantScope, staffId: string): Promise<string | null> {
+    const row = await prisma.staff.findFirst({
+      where: { id: staffId, organisationId: scope.organisationId },
+      select: { authUserId: true },
+    });
+    return row?.authUserId ?? null;
+  }
+
   async list(scope: TenantScope): Promise<StaffRow[]> {
     const rows = await prisma.staff.findMany({
       where: { organisationId: scope.organisationId },

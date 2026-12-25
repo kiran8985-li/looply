@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
-import { isDemoMode, isSelfServeSignUpOpen } from "@/config/features";
+import { isDemoMode, isPasswordSignInConfigured, isSelfServeSignUpOpen } from "@/config/features";
 import { SignUpForm } from "./SignUpForm";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ export default async function SignUpPage() {
         run from a tablet. No app for anyone to download.
       </p>
 
-      <SignUpForm />
+      <SignUpForm withPassword={isPasswordSignInConfigured()} />
 
       <p className="mt-6 text-sm text-merkur-deep/70">
         Already set up?{" "}

@@ -28,6 +28,19 @@ export function isSupabaseAuthConfigured(): boolean {
 }
 
 /**
+ * Can people sign in with a password, and can accounts be made for them?
+ *
+ * Needs the service role key as well as the two public ones: without it an account can be
+ * checked but never created, so a venue could sign up and then have nobody able to get in.
+ */
+export function isPasswordSignInConfigured(): boolean {
+  const e = env();
+  return Boolean(
+    e.NEXT_PUBLIC_SUPABASE_URL && e.NEXT_PUBLIC_SUPABASE_ANON_KEY && e.SUPABASE_SERVICE_ROLE_KEY,
+  );
+}
+
+/**
  * A public demo deployment: passwordless sign-up and sign-in, clearly marked. Supabase Auth
  * always wins where it is configured, so turning this on cannot weaken a real deployment.
  */

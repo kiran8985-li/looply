@@ -10,6 +10,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getContainer } from "@/config/container";
+import { env } from "@/config/env";
 import {
   canChangeRole,
   canRemove,
@@ -75,12 +76,31 @@ export async function addStaffAction(
     };
   }
 
-  const added = await staffRepo.add(scope, {
-    ...checked,
-    venueId: parsed.data.venueId,
-    // Supabase Auth owns this id where it is configured; until then it is only a unique key.
-    authUserId: `staff-${randomUUID()}`,
-  });
+  // Invited, not issued a password. A manager setting someone else's password means a password
+  // two people know, and in practice one password the whole team shares.
+  const { accounts } = getContainer();
+  let authUserId = `staff-${randomUUID()}`;
+  if (accounts.isEnabled()) {
+    const invited = await accounts.invite({
+      email: checked.email,
+      redirectTo: new URL("/auth/callback?next=/set-password", env().APP_BASE_URL).toString(),
+    });
+    if (!invited.ok) return { ok: false, field: "email", message: invited.message };
+    authUserId = invited.authUserId;
+  }
+
+  let added;
+  try {
+    added = await staffRepo.add(scope, {
+      ...checked,
+      venueId: parsed.data.venueId,
+      authUserId,
+    });
+  } catch (error) {
+    // Their row could not be made, so the invited account must not be left holding the email.
+    if (accounts.isEnabled()) await accounts.remove(authUserId);
+    throw error;
+  }
 
   await auditLog.record({
     staffId: acting.id,
@@ -91,7 +111,12 @@ export async function addStaffAction(
     at: clock.now(),
   });
   revalidatePath("/dashboard/staff");
-  return { ok: true, message: `${added.name} can now sign in.` };
+  return {
+    ok: true,
+    message: accounts.isEnabled()
+      ? `${added.name} has been emailed a link to choose a password.`
+      : `${added.name} can now sign in.`,
+  };
 }
 
 export async function setRoleAction(
@@ -140,7 +165,11 @@ export async function removeStaffAction(
   if (!allowed.allowed) return { ok: false, message: allowed.message };
 
   const removed = everyone.find((person) => person.id === parsed.data.staffId);
+  const authUserId = await staffRepo.authUserIdOf(scope, parsed.data.staffId);
   await staffRepo.remove(scope, parsed.data.staffId);
+  // After the row, not before: losing the account while the row survives would leave someone
+  // who is staff here and cannot sign in, which is harder to notice than the other way round.
+  if (authUserId) await getContainer().accounts.remove(authUserId);
   await auditLog.record({
     staffId: acting.id,
     action: "staff.remove",

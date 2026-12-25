@@ -15,14 +15,30 @@ const SEEDED_EXAMPLES = [
   "demo.robin@example.invalid (staff)",
 ] as const;
 
-export default async function SignInPage() {
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ problem?: string }>;
+}) {
   const auth = getContainer().auth;
   if (await auth.currentStaff()) redirect("/dashboard");
+  const { problem } = await searchParams;
 
   return (
     <main className="mx-auto max-w-md px-5 py-12">
       <h1 className="text-2xl font-bold">Staff sign-in</h1>
       <p className="mt-2 text-sm text-merkur-deep/80">Sign in to your Looply dashboard.</p>
+
+      {problem === "link" ? (
+        <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">
+          That link has expired or was already used. Ask for a new one below.
+        </p>
+      ) : null}
+      {problem === "off" ? (
+        <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">
+          Password sign-in is not switched on for this deployment.
+        </p>
+      ) : null}
 
       {auth.kind === "unavailable" ? (
         <p className="mt-8 rounded-xl bg-white p-4 text-sm shadow-sm">
@@ -47,6 +63,16 @@ export default async function SignInPage() {
             </div>
           ) : null}
           <SignInForm kind={auth.kind} />
+          {auth.kind === "supabase" ? (
+            <p className="mt-4 text-sm">
+              <Link
+                href="/forgot-password"
+                className="font-semibold underline underline-offset-4"
+              >
+                Forgotten your password?
+              </Link>
+            </p>
+          ) : null}
         </>
       )}
 

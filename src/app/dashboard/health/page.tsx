@@ -3,6 +3,7 @@ import { getContainer } from "@/config/container";
 import { env } from "@/config/env";
 import {
   isDemoMode,
+  isPasswordSignInConfigured,
   isGoogleWalletEnabled,
   isSupabaseAuthConfigured,
 } from "@/config/features";
@@ -59,14 +60,18 @@ export default async function HealthPage() {
     },
     {
       label: "Staff sign-in",
-      state: isSupabaseAuthConfigured() ? "ok" : isDemoMode() ? "off" : "off",
-      detail: isSupabaseAuthConfigured()
-        ? "Supabase Auth is configured."
-        : isDemoMode()
-          ? "Demo sign-in: an email signs you in, with no password. Not for real customers."
-          : process.env.NODE_ENV === "production"
-            ? "No Supabase keys, so nobody can sign in on this deployment."
-            : "Development sign-in: an email signs you in, with no password.",
+      // "ok" only with the service role key: Supabase Auth that cannot create an account is
+      // half configured, and the screen should say so rather than show a tick.
+      state: isPasswordSignInConfigured() ? "ok" : "off",
+      detail: isPasswordSignInConfigured()
+        ? "Passwords, through Supabase. Accounts can be made, invited and reset."
+        : isSupabaseAuthConfigured()
+          ? "Supabase Auth can check a password, but SUPABASE_SERVICE_ROLE_KEY is missing, so no account can be created, invited or reset. Add it before anyone signs up."
+          : isDemoMode()
+            ? "Demo sign-in: an email signs you in, with no password. Not for real customers."
+            : process.env.NODE_ENV === "production"
+              ? "No Supabase keys, so nobody can sign in on this deployment."
+              : "Development sign-in: an email signs you in, with no password.",
     },
     {
       label: "Google Wallet",

@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { isSelfServeSignUpOpen } from "@/config/features";
+import { checkPassword, checkPasswordsMatch } from "@/domain/passwords";
 import { checkSignUp, nextFreeSlug } from "@/domain/services/create-tenant";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -32,17 +33,31 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
       stampCount: z.coerce.number().int().default(6),
       timeZone: z.string().max(64).default("Europe/London"),
       sector: z.enum(["general", "gambling_betting"]).default("general"),
+      password: z.string().max(400).default(""),
+      passwordAgain: z.string().max(400).default(""),
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, message: "Check the form and try again." };
 
-  const { tenants, auth, clock } = getContainer();
+  const { tenants, auth, accounts, clock } = getContainer();
   const checked = checkSignUp(
     { ...parsed.data, consent: form.get("consent") === "yes" },
     clock.now(),
   );
   if (!checked.valid) {
     return { ok: false, message: checked.message, field: checked.field };
+  }
+
+  // Checked before anything is created, so a weak password is caught while the form is still
+  // on screen rather than after a business has been made.
+  if (accounts.isEnabled()) {
+    const match = checkPasswordsMatch(parsed.data.password, parsed.data.passwordAgain);
+    if (!match.valid) return { ok: false, field: "passwordAgain", message: match.message };
+    const strong = checkPassword(parsed.data.password, {
+      email: checked.plan.managerEmail,
+      venueName: checked.plan.venueName,
+    });
+    if (!strong.valid) return { ok: false, field: "password", message: strong.message };
   }
 
   if (await tenants.emailTaken(checked.plan.managerEmail)) {
@@ -59,14 +74,47 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
     tenants.takenVenueSlugs(),
   ]);
 
-  const created = await tenants.create({
-    ...checked.plan,
-    organisationSlug: nextFreeSlug(checked.plan.organisationSlug, organisationSlugs),
-    venueSlug: nextFreeSlug(checked.plan.venueSlug, venueSlugs),
-    // Supabase Auth owns this id where it is configured. On a demo deployment nothing else
-    // uses it, so a random one keeps the column honest.
-    authUserId: `signup-${randomUUID()}`,
-  });
+  // The account comes first, because it is the part that lives somewhere else. If it fails
+  // nothing has been made here yet; if what follows fails, it is removed again below.
+  let authUserId = `signup-${randomUUID()}`;
+  if (accounts.isEnabled()) {
+    const account = await accounts.create({
+      email: checked.plan.managerEmail,
+      password: parsed.data.password,
+    });
+    if (!account.ok) return { ok: false, field: "managerEmail", message: account.message };
+    authUserId = account.authUserId;
+  }
+
+  let created;
+  try {
+    created = await tenants.create({
+      ...checked.plan,
+      organisationSlug: nextFreeSlug(checked.plan.organisationSlug, organisationSlugs),
+      venueSlug: nextFreeSlug(checked.plan.venueSlug, venueSlugs),
+      authUserId,
+    });
+  } catch (error) {
+    // The business could not be made, so the account must not be left behind: it would hold
+    // the email address and stop them trying again.
+    if (accounts.isEnabled()) await accounts.remove(authUserId);
+    throw error;
+  }
+
+  if (accounts.isEnabled()) {
+    // Straight in with the password they just chose, rather than making them type it again.
+    const signedIn = await auth.signIn({
+      email: checked.plan.managerEmail,
+      password: parsed.data.password,
+    });
+    if (!signedIn.ok) {
+      return {
+        ok: true,
+        message: "Your business is set up. Sign in with the email and password you just chose.",
+      };
+    }
+    redirect("/dashboard?welcome=1");
+  }
 
   if (!auth.signInAs) {
     return {

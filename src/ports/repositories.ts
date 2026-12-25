@@ -219,6 +219,11 @@ export type StaffRow = {
 };
 
 export interface StaffRepository {
+  /**
+   * The identity-provider id behind a staff row, read before removing them so their account can
+   * be deleted too. Scoped like everything else: one tenant may not learn another's ids.
+   */
+  authUserIdOf(scope: TenantScope, staffId: string): Promise<string | null>;
   /** Everyone in the caller's tenant. */
   list(scope: TenantScope): Promise<StaffRow[]>;
   add(

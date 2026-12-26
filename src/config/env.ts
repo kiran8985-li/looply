@@ -34,6 +34,11 @@ const schema = z.object({
 
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),
+  /**
+   * Supabase's secret key: `sb_secret_...`, or a legacy `service_role` JWT. It bypasses every
+   * row-level policy, so it is server-only and must never reach the browser. Supabase deprecates
+   * the legacy name in early 2027; the variable keeps its name and takes either.
+   */
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
 
   APPLE_PASS_TYPE_ID: z.string().min(1).optional(),

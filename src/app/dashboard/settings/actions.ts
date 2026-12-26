@@ -13,6 +13,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { checkBranding } from "@/domain/branding";
+import { checkVenueSettings } from "@/domain/venue-settings";
 import { scopeOf } from "@/ports/auth";
 
 export type BrandingState = {
@@ -41,11 +42,13 @@ export async function saveBrandingAction(
       brandAccent: z.string().max(40).default(""),
       logoUri: z.string().max(600).default(""),
       disclaimer: z.string().max(600).default(""),
+      timeZone: z.string().max(80).default(""),
+      countryCode: z.string().max(8).default(""),
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { ok: false, message: "Check the form and try again." };
 
-  const current = await tenants.branding(scope);
+  const current = await tenants.branding(scope, staff.venueId);
   if (!current) return { ok: false, message: "That business is no longer here." };
 
   // The sector comes from the database, never from the form: it decides whether the disclaimer
@@ -55,7 +58,14 @@ export async function saveBrandingAction(
     return { ok: false, field: checked.field, message: checked.message };
   }
 
+  const venue = checkVenueSettings({
+    timeZone: parsed.data.timeZone || current.venueTimeZone,
+    countryCode: parsed.data.countryCode || current.venueCountryCode,
+  });
+  if (!venue.valid) return { ok: false, field: venue.field, message: venue.message };
+
   await tenants.saveBranding(scope, checked.value);
+  await tenants.saveVenueSettings(scope, staff.venueId, venue.value);
 
   await auditLog.record({
     staffId: staff.id,
@@ -67,6 +77,8 @@ export async function saveBrandingAction(
       brandAccent: checked.value.brandAccent,
       logo: checked.value.logoUri ? "set" : "none",
       disclaimerChanged: checked.value.disclaimer !== current.disclaimer,
+      timeZone: venue.value.timeZone,
+      countryCode: venue.value.countryCode,
     },
     at: clock.now(),
   });

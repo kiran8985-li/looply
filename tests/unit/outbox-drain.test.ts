@@ -42,6 +42,7 @@ const view: CardView = {
     name: "High Street",
     slug: "high-street",
     timeZone: "Europe/London",
+    countryCode: "GB",
     latitude: null,
     longitude: null,
   },

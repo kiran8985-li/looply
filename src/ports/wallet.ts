@@ -25,6 +25,11 @@ export type PassSubject = {
   campaign: Campaign;
   customerName: string;
   venueName: string;
+  /**
+   * The venue's country, ISO 3166-1 alpha-2. Google uses it for a holder who is abroad; it is
+   * the venue's, never the platform's, because this app has no country of its own.
+   */
+  venueCountryCode: string;
   /** London dates of the approved visits, oldest first, for the visit list on the pass. */
   approvedDates: CalendarDate[];
 };

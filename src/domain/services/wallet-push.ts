@@ -123,6 +123,7 @@ export async function handleWalletSync(
     campaign: view.campaign,
     customerName: view.customer.fullName,
     venueName: view.venue.name,
+    venueCountryCode: view.venue.countryCode,
     approvedDates: view.approvedDates,
   };
 

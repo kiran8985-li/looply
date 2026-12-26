@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
       campaign: view.campaign,
       customerName: view.customer.fullName,
       venueName: view.venue.name,
+      venueCountryCode: view.venue.countryCode,
       approvedDates: view.approvedDates,
     });
     if (!url) throw new Error("No save link.");

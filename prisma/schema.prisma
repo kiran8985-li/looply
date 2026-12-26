@@ -126,6 +126,10 @@ model Venue {
   /// IANA zone, e.g. "Europe/London" or "Asia/Kolkata". The "one stamp per calendar day" rule
   /// is measured in THIS zone: a venue abroad rolls over at its own midnight, not London's.
   timeZone       String       @default("Europe/London") @map("time_zone")
+  /// ISO 3166-1 alpha-2, e.g. "GB" or "IE". Google Wallet uses it to decide what to show a
+  /// holder who is abroad, and which localised content to fall back to. Not derived from the
+  /// time zone: one zone can span several countries.
+  countryCode    String       @default("GB") @map("country_code")
   latitude       Decimal?     @db.Decimal(9, 6)
   longitude      Decimal?     @db.Decimal(9, 6)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)

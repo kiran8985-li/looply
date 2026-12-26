@@ -46,6 +46,7 @@ const subject: PassSubject = {
   },
   customerName: "Demo Alex",
   venueName: "Welling",
+    venueCountryCode: "GB",
   approvedDates: ["2026-12-26", "2026-12-27"],
 };
 

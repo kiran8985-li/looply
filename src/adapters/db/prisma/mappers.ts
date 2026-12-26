@@ -55,6 +55,7 @@ export function toVenue(row: {
   name: string;
   slug: string;
   timeZone: string;
+  countryCode: string;
   latitude: unknown;
   longitude: unknown;
 }): Venue {
@@ -62,6 +63,7 @@ export function toVenue(row: {
     id: row.id,
     organisationId: row.organisationId,
     timeZone: row.timeZone,
+    countryCode: row.countryCode,
     name: row.name,
     slug: row.slug,
     latitude: row.latitude === null || row.latitude === undefined ? null : Number(row.latitude),

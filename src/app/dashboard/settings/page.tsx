@@ -12,7 +12,7 @@ export default async function BrandingPage() {
   if (staff.role !== "manager") redirect("/dashboard");
 
   const [branding, campaign] = await Promise.all([
-    tenants.branding(scopeOf(staff)),
+    tenants.branding(scopeOf(staff), staff.venueId),
     getContainer().campaigns.currentForVenue(staff.venueSlug),
   ]);
   if (!branding) redirect("/dashboard");
@@ -20,9 +20,10 @@ export default async function BrandingPage() {
   return (
     <div className="space-y-5">
       <header>
-        <h2 className="text-xl font-bold">How it looks</h2>
+        <h2 className="text-xl font-bold">Settings</h2>
         <p className="mt-1 text-sm text-brand-ink/70">
-          Your name, logo and colours, on the card your customers carry and on this dashboard.
+          Your name, logo and colours, and the two things about this venue the platform must not
+          guess.
         </p>
       </header>
       <BrandingForm

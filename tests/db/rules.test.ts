@@ -449,6 +449,56 @@ describeDb("database-level rules", () => {
     });
   });
 
+  describe("a venue's country", () => {
+    it("refuses anything that is not two upper-case letters", async () => {
+      // Google rejects a malformed code, and what it says back is not something a venue
+      // manager could act on, so this is refused here where the message can be ours.
+      const org = await prisma.organisation.findFirstOrThrow();
+      for (const bad of ["GBR", "g", "G1", ""]) {
+        await expect(
+          prisma.venue.create({
+            data: {
+              organisationId: org.id,
+              name: "Demo Abroad",
+              slug: `demo-abroad-${randomUUID().slice(0, 8)}`,
+              countryCode: bad,
+            },
+          }),
+        ).rejects.toThrow();
+      }
+    });
+
+    it("accepts a venue that is not in Britain", async () => {
+      const org = await prisma.organisation.findFirstOrThrow();
+      const venue = await prisma.venue.create({
+        data: {
+          organisationId: org.id,
+          name: "Demo Dublin",
+          slug: `demo-dublin-${randomUUID().slice(0, 8)}`,
+          timeZone: "Europe/Dublin",
+          countryCode: "IE",
+        },
+      });
+      expect(venue.countryCode).toBe("IE");
+      expect(venue.timeZone).toBe("Europe/Dublin");
+      await prisma.venue.delete({ where: { id: venue.id } });
+    });
+
+    it("defaults to GB rather than to nothing", async () => {
+      // Existing venues predate the column; a blank would fail the check on first write.
+      const org = await prisma.organisation.findFirstOrThrow();
+      const venue = await prisma.venue.create({
+        data: {
+          organisationId: org.id,
+          name: "Demo Default",
+          slug: `demo-default-${randomUUID().slice(0, 8)}`,
+        },
+      });
+      expect(venue.countryCode).toBe("GB");
+      await prisma.venue.delete({ where: { id: venue.id } });
+    });
+  });
+
   describe("a gambling tenant's disclaimer", () => {
     it("refuses wording that invites play", () => {
       // The reason this is in the database as well as the domain: the cost of getting it wrong

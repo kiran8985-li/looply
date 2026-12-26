@@ -23,6 +23,8 @@ const FIELD =
 
 type Current = {
   organisationName: string;
+  venueTimeZone: string;
+  venueCountryCode: string;
   sector: "general" | "gambling_betting";
   brandInk: string;
   brandAccent: string;
@@ -150,6 +152,43 @@ export function BrandingForm({
             Shown on every card. Leave it empty to use the standard wording.
           </p>
         )}
+
+        <h3 className="mt-7 border-t border-brand-ink/10 pt-5 text-sm font-semibold tracking-wide text-brand-ink/60 uppercase">
+          This venue
+        </h3>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block text-sm font-semibold" htmlFor="timeZone">
+              Time zone
+            </label>
+            <input
+              id="timeZone"
+              name="timeZone"
+              defaultValue={current.venueTimeZone}
+              spellCheck={false}
+              className={FIELD}
+            />
+            <p className="mt-1 text-xs text-brand-ink/60">
+              A name like Europe/London. One stamp a day is counted from midnight here.
+            </p>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold" htmlFor="countryCode">
+              Country
+            </label>
+            <input
+              id="countryCode"
+              name="countryCode"
+              defaultValue={current.venueCountryCode}
+              maxLength={2}
+              spellCheck={false}
+              className={`${FIELD} font-mono uppercase`}
+            />
+            <p className="mt-1 text-xs text-brand-ink/60">
+              Two letters, such as GB or IE. Used on the Wallet pass for a customer abroad.
+            </p>
+          </div>
+        </div>
 
         <button
           type="submit"

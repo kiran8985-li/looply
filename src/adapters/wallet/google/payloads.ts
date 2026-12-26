@@ -39,7 +39,9 @@ export function buildLoyaltyClass(issuerId: string, subject: PassSubject): Loyal
           programLogo: {
             sourceUri: { uri: subject.brand.logoUri },
             contentDescription: {
-              defaultValue: { language: "en-GB", value: subject.brand.organisationName },
+              // The tag describes the wording around it, which this app writes in English. The
+              // value itself is whatever the tenant typed and may be any language.
+              defaultValue: { language: "en", value: subject.brand.organisationName },
             },
           },
         }
@@ -48,7 +50,8 @@ export function buildLoyaltyClass(issuerId: string, subject: PassSubject): Loyal
     // accounts listed in the Wallet Console.
     reviewStatus: "UNDER_REVIEW",
     hexBackgroundColor: subject.brand.brandInk,
-    countryCode: "GB",
+    // The venue's, not ours. A card from a venue in Dublin should not tell a holder it is British.
+    countryCode: subject.venueCountryCode,
     accountNameLabel: "Name",
     accountIdLabel: "Card",
     textModulesData: [

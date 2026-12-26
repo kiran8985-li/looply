@@ -438,21 +438,29 @@ export class PrismaHealthRepository implements HealthRepository {
 }
 
 export class PrismaTenantStore implements TenantStore {
-  async branding(scope: TenantScope): Promise<TenantBranding | null> {
-    const row = await prisma.organisation.findUnique({
-      where: { id: scope.organisationId },
-      select: {
-        name: true,
-        sector: true,
-        brandInk: true,
-        brandAccent: true,
-        logoUri: true,
-        disclaimer: true,
-      },
-    });
-    if (!row) return null;
+  async branding(scope: TenantScope, venueId: string): Promise<TenantBranding | null> {
+    const [row, venue] = await Promise.all([
+      prisma.organisation.findUnique({
+        where: { id: scope.organisationId },
+        select: {
+          name: true,
+          sector: true,
+          brandInk: true,
+          brandAccent: true,
+          logoUri: true,
+          disclaimer: true,
+        },
+      }),
+      prisma.venue.findFirst({
+        where: { id: venueId, organisationId: scope.organisationId },
+        select: { timeZone: true, countryCode: true },
+      }),
+    ]);
+    if (!row || !venue) return null;
     return {
       organisationName: row.name,
+      venueTimeZone: venue.timeZone,
+      venueCountryCode: venue.countryCode,
       sector: row.sector,
       brandInk: row.brandInk,
       brandAccent: row.brandAccent,
@@ -474,6 +482,19 @@ export class PrismaTenantStore implements TenantStore {
         logoUri: input.logoUri,
         disclaimer: input.disclaimer,
       },
+    });
+  }
+
+  async saveVenueSettings(
+    scope: TenantScope,
+    venueId: string,
+    input: { timeZone: string; countryCode: string },
+  ): Promise<void> {
+    // updateMany with both ids in the where: a venue id from another tenant simply matches
+    // nothing, rather than being trusted because it arrived with a signed-in session.
+    await prisma.venue.updateMany({
+      where: { id: venueId, organisationId: scope.organisationId },
+      data: { timeZone: input.timeZone, countryCode: input.countryCode },
     });
   }
 

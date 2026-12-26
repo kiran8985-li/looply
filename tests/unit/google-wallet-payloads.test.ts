@@ -41,6 +41,7 @@ const subject: PassSubject = {
   },
   customerName: "Demo Alex",
   venueName: "Welling",
+    venueCountryCode: "GB",
   approvedDates: ["2026-12-26", "2026-12-27"],
 };
 
@@ -52,6 +53,26 @@ describe("wallet ids", () => {
 
   it("strips characters Google would reject", () => {
     expect(walletId(ISSUER, "a b/c:d")).toBe(`${ISSUER}.a-b-c-d`);
+  });
+});
+
+describe("the venue's country", () => {
+  it("goes on the class, rather than a country of the platform's", () => {
+    // A card from a venue in Dublin must not tell a travelling holder it is British.
+    const irish = buildLoyaltyClass("3388000000000000001", {
+      ...subject,
+      venueCountryCode: "IE",
+    });
+    expect(irish.countryCode).toBe("IE");
+  });
+
+  it("is whatever the venue says, with nothing hard-coded alongside it", () => {
+    for (const code of ["GB", "IE", "IN", "AU"]) {
+      expect(
+        buildLoyaltyClass("3388000000000000001", { ...subject, venueCountryCode: code })
+          .countryCode,
+      ).toBe(code);
+    }
   });
 });
 
@@ -91,7 +112,7 @@ describe("buildLoyaltyClass", () => {
     });
     expect(withLogo.programLogo).toEqual({
       sourceUri: { uri: "https://example.invalid/logo.png" },
-      contentDescription: { defaultValue: { language: "en-GB", value: "MERKUR Slots" } },
+      contentDescription: { defaultValue: { language: "en", value: "MERKUR Slots" } },
     });
   });
 

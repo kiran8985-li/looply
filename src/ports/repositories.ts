@@ -42,6 +42,8 @@ export type Venue = {
   slug: string;
   /** IANA zone. The calendar day the stamp rules use is measured in this. */
   timeZone: string;
+  /** ISO 3166-1 alpha-2. Not derived from the zone: one zone can span several countries. */
+  countryCode: string;
   latitude: number | null;
   longitude: number | null;
 };
@@ -283,14 +285,25 @@ export interface TenantStore {
   create(input: TenantSignUp): Promise<TenantCreated>;
   /** Whether anyone already signed up with this email. */
   emailTaken(email: string): Promise<boolean>;
-  /** The tenant's own look, for the screen that edits it. */
-  branding(scope: TenantScope): Promise<TenantBranding | null>;
+  /** The tenant's look and the venue's own settings, for the screen that edits them. */
+  branding(scope: TenantScope, venueId: string): Promise<TenantBranding | null>;
   /** Save it. The gambling disclaimer rule is checked here too, by the database. */
   saveBranding(scope: TenantScope, input: TenantBrandingInput): Promise<void>;
+  /**
+   * Save the venue's own settings. Scoped by organisation AND venue, because a manager belongs
+   * to one venue and may not reach another tenant's — or another of their own.
+   */
+  saveVenueSettings(
+    scope: TenantScope,
+    venueId: string,
+    input: { timeZone: string; countryCode: string },
+  ): Promise<void>;
 }
 
 export type TenantBranding = {
   organisationName: string;
+  venueTimeZone: string;
+  venueCountryCode: string;
   sector: "general" | "gambling_betting";
   brandInk: string;
   brandAccent: string;

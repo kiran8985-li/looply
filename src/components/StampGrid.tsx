@@ -10,15 +10,15 @@ export function StampGrid({ stamps, labels }: { stamps: number; labels: readonly
             className={[
               "flex flex-col items-center justify-center rounded-xl border-2 px-2 py-3 text-center",
               filled
-                ? "border-merkur-sun bg-merkur-sun/15 text-merkur-ink"
-                : "border-dashed border-merkur-deep/25 bg-white text-merkur-deep/50",
+                ? "border-brand-accent bg-brand-accent/15 text-brand-on-accent"
+                : "border-dashed border-brand-ink/25 bg-white text-brand-ink/50",
             ].join(" ")}
           >
             <span
               aria-hidden="true"
               className={[
                 "mb-1 flex size-8 items-center justify-center rounded-full text-sm font-bold",
-                filled ? "bg-merkur-sun text-merkur-ink" : "bg-merkur-deep/10 text-merkur-deep/50",
+                filled ? "bg-brand-accent text-brand-on-accent" : "bg-brand-ink/10 text-brand-ink/50",
               ].join(" ")}
             >
               {filled ? "★" : index + 1}

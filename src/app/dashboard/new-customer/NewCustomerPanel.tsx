@@ -50,7 +50,7 @@ export function NewCustomerPanel({
   return (
     <form ref={formRef} action={action} className="grid gap-5 lg:grid-cols-2">
       <section className="rounded-2xl bg-white p-5 shadow-sm">
-        <h3 className="text-sm font-semibold tracking-wide text-merkur-deep/60 uppercase">
+        <h3 className="text-sm font-semibold tracking-wide text-brand-ink/60 uppercase">
           You fill this in
         </h3>
 
@@ -61,7 +61,7 @@ export function NewCustomerPanel({
           id="fullName"
           name="fullName"
           autoComplete="off"
-          className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-4 py-3 text-base"
+          className="mt-1 w-full rounded-xl border border-brand-ink/20 px-4 py-3 text-base"
           placeholder="As they say it"
         />
         {state.field === "fullName" ? <Problem>{state.message}</Problem> : null}
@@ -74,40 +74,40 @@ export function NewCustomerPanel({
           name="mobile"
           inputMode="tel"
           autoComplete="off"
-          className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-4 py-3 text-base"
+          className="mt-1 w-full rounded-xl border border-brand-ink/20 px-4 py-3 text-base"
           placeholder="07700 900123"
         />
-        <p className="mt-1 text-xs text-merkur-deep/60">
+        <p className="mt-1 text-xs text-brand-ink/60">
           Read it back to them before you save. A wrong number cannot be put right later.
         </p>
         {state.field === "mobile" ? <Problem>{state.message}</Problem> : null}
 
-        <p className="mt-5 text-xs text-merkur-deep/60">
+        <p className="mt-5 text-xs text-brand-ink/60">
           Serving: <span className="font-semibold">{staffName}</span>. Your name is recorded
           against their agreement.
         </p>
       </section>
 
-      <section className="rounded-2xl border-2 border-merkur-amber bg-white p-5 shadow-sm">
-        <h3 className="text-sm font-semibold tracking-wide text-merkur-deep/60 uppercase">
+      <section className="rounded-2xl border-2 border-brand-accent bg-white p-5 shadow-sm">
+        <h3 className="text-sm font-semibold tracking-wide text-brand-ink/60 uppercase">
           Turn the tablet around
         </h3>
 
-        <div className="mt-4 rounded-xl bg-merkur-paper p-4">
+        <div className="mt-4 rounded-xl bg-paper p-4">
           <p className="text-sm font-semibold">{venueLabel}</p>
-          <p className="mt-2 text-sm text-merkur-deep/80">
+          <p className="mt-2 text-sm text-brand-ink/80">
             We will keep your name and mobile number to run this loyalty card, and record each
             visit you make. {stampCount} stamps fills a card.
           </p>
-          <p className="mt-2 text-sm text-merkur-deep/80">{disclaimer}</p>
-          <p className="mt-2 text-sm text-merkur-deep/80">
+          <p className="mt-2 text-sm text-brand-ink/80">{disclaimer}</p>
+          <p className="mt-2 text-sm text-brand-ink/80">
             Ask any member of staff to see what is held about you, or to delete it.
           </p>
         </div>
 
         <label
           className={`mt-4 flex cursor-pointer items-start gap-3 rounded-xl border-2 p-4 ${
-            agreed ? "border-merkur-amber bg-merkur-amber/10" : "border-merkur-deep/15"
+            agreed ? "border-brand-accent bg-brand-accent/10" : "border-brand-ink/15"
           }`}
         >
           <input
@@ -127,7 +127,7 @@ export function NewCustomerPanel({
         <button
           type="submit"
           disabled={pending || !agreed}
-          className="mt-4 w-full rounded-xl bg-merkur-deep px-5 py-3.5 text-base font-bold text-white disabled:opacity-40"
+          className="mt-4 w-full rounded-xl bg-brand-ink px-5 py-3.5 text-base font-bold text-brand-on-ink disabled:opacity-40"
         >
           {pending ? "Making the card…" : "Make the card"}
         </button>
@@ -157,8 +157,8 @@ function Handover({
 }) {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
-      <section className="rounded-2xl border-2 border-merkur-amber bg-white p-5 text-center shadow-sm">
-        <p role="status" className="text-sm font-semibold text-merkur-deep/70">
+      <section className="rounded-2xl border-2 border-brand-accent bg-white p-5 text-center shadow-sm">
+        <p role="status" className="text-sm font-semibold text-brand-ink/70">
           {message}
         </p>
         <h3 className="mt-1 text-xl font-bold">{card.name}</h3>
@@ -174,33 +174,33 @@ function Handover({
           alt={`QR code for card ${card.publicCode}`}
           width={260}
           height={260}
-          className="mx-auto mt-4 size-[260px] rounded-xl border border-merkur-deep/10"
+          className="mx-auto mt-4 size-[260px] rounded-xl border border-brand-ink/10"
         />
         <p className="mt-3 text-sm font-semibold">Ask them to point their camera at this.</p>
       </section>
 
       <section className="rounded-2xl bg-white p-5 shadow-sm">
-        <h3 className="text-sm font-semibold tracking-wide text-merkur-deep/60 uppercase">
+        <h3 className="text-sm font-semibold tracking-wide text-brand-ink/60 uppercase">
           If they have no phone with them
         </h3>
-        <p className="mt-3 text-sm text-merkur-deep/80">
+        <p className="mt-3 text-sm text-brand-ink/80">
           That is fine — the card works without one. Write{" "}
           <span className="font-mono font-bold">{card.publicCode}</span> on a slip for them, or
           tell them to give their name next time. Staff can find them either way and the stamps
           are kept here.
         </p>
 
-        <h3 className="mt-6 text-sm font-semibold tracking-wide text-merkur-deep/60 uppercase">
+        <h3 className="mt-6 text-sm font-semibold tracking-wide text-brand-ink/60 uppercase">
           Done?
         </h3>
         <button
           type="button"
           onClick={onNext}
-          className="mt-3 w-full rounded-xl bg-merkur-deep px-5 py-3.5 text-base font-bold text-white"
+          className="mt-3 w-full rounded-xl bg-brand-ink px-5 py-3.5 text-base font-bold text-brand-on-ink"
         >
           Next customer
         </button>
-        <p className="mt-2 text-xs text-merkur-deep/60">
+        <p className="mt-2 text-xs text-brand-ink/60">
           This clears the screen. Do it before the next person steps up, so their details are not
           left showing.
         </p>

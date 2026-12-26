@@ -29,7 +29,7 @@ export default async function TodayPage() {
           <h2 className="text-base font-bold">
             Waiting for approval
             {pending.length > 0 ? (
-              <span className="ml-2 rounded-full bg-merkur-sun px-2.5 py-0.5 text-sm">
+              <span className="ml-2 rounded-full bg-brand-accent px-2.5 py-0.5 text-sm">
                 {pending.length}
               </span>
             ) : null}

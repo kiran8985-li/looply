@@ -42,7 +42,7 @@ export function PendingList({ items }: { items: Item[] }) {
         <p
           role="status"
           className={`mt-3 rounded-xl p-3 text-sm font-semibold shadow-sm ${
-            result.ok ? "bg-merkur-sun/25" : "bg-red-50 text-red-800"
+            result.ok ? "bg-brand-accent/25" : "bg-red-50 text-red-800"
           }`}
         >
           {result.message}
@@ -50,7 +50,7 @@ export function PendingList({ items }: { items: Item[] }) {
       ) : null}
 
       {items.length === 0 ? (
-        <p className="mt-3 rounded-xl bg-white p-6 text-center text-sm text-merkur-deep/70 shadow-sm">
+        <p className="mt-3 rounded-xl bg-white p-6 text-center text-sm text-brand-ink/70 shadow-sm">
           Nothing waiting. Check-ins appear here as customers tap the tag.
         </p>
       ) : (
@@ -83,10 +83,10 @@ function PendingRow({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-base font-bold">{item.customerName}</p>
-          <p className="text-sm text-merkur-deep/70">
+          <p className="text-sm text-brand-ink/70">
             {item.cardCode} · {item.stamps} / {item.stampCount} stamps
           </p>
-          <p className="mt-1 text-xs text-merkur-deep/60">
+          <p className="mt-1 text-xs text-brand-ink/60">
             {SOURCE_LABEL[item.source] ?? item.source} · waiting {item.waiting}
           </p>
         </div>
@@ -102,7 +102,7 @@ function PendingRow({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-xl bg-merkur-deep px-5 py-3 text-base font-bold text-white disabled:opacity-60"
+              className="rounded-xl bg-brand-ink px-5 py-3 text-base font-bold text-brand-on-ink disabled:opacity-60"
             >
               {busy ? "Adding…" : "Approve"}
             </button>
@@ -113,7 +113,7 @@ function PendingRow({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-xl border-2 border-merkur-deep/20 px-4 py-2.5 text-sm font-bold disabled:opacity-60"
+              className="rounded-xl border-2 border-brand-ink/20 px-4 py-2.5 text-sm font-bold disabled:opacity-60"
             >
               Reject
             </button>

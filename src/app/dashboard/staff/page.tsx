@@ -25,13 +25,13 @@ export default async function StaffPage() {
   return (
     <div>
       <h2 className="text-base font-bold">Staff</h2>
-      <p className="mt-1 text-sm text-merkur-deep/70">
+      <p className="mt-1 text-sm text-brand-ink/70">
         Everyone who can sign in at {me.organisationName}. Managers can change the campaign,
         export data and void a stamp; staff can approve and reject check-ins.
       </p>
 
       {isSupabaseAuthConfigured() ? (
-        <p className="mt-3 rounded-xl border-2 border-dashed border-merkur-deep/25 bg-white p-3 text-sm">
+        <p className="mt-3 rounded-xl border-2 border-dashed border-brand-ink/25 bg-white p-3 text-sm">
           Adding someone here gives them a place on the team. They also need a Supabase account
           with the same email before they can sign in — that part is not wired up yet.
         </p>

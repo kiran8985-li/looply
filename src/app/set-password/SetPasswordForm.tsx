@@ -27,7 +27,7 @@ export function SetPasswordForm() {
           type="password"
           autoComplete="new-password"
           required
-          className="mt-1 w-full rounded-xl border border-merkur-deep/20 bg-white px-3 py-3 text-base"
+          className="mt-1 w-full rounded-xl border border-brand-ink/20 bg-white px-3 py-3 text-base"
         />
       </div>
 
@@ -41,14 +41,14 @@ export function SetPasswordForm() {
           type="password"
           autoComplete="new-password"
           required
-          className="mt-1 w-full rounded-xl border border-merkur-deep/20 bg-white px-3 py-3 text-base"
+          className="mt-1 w-full rounded-xl border border-brand-ink/20 bg-white px-3 py-3 text-base"
         />
       </div>
 
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-xl bg-merkur-deep px-4 py-3.5 text-base font-bold text-white disabled:opacity-60"
+        className="w-full rounded-xl bg-brand-ink px-4 py-3.5 text-base font-bold text-brand-on-ink disabled:opacity-60"
       >
         {pending ? "Saving…" : "Save and continue"}
       </button>

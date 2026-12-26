@@ -57,7 +57,7 @@ export function ScanPanel() {
   return (
     <aside className="h-fit rounded-xl bg-white p-4 shadow-sm">
       <h2 className="text-base font-bold">Scan card</h2>
-      <p className="mt-1 text-sm text-merkur-deep/70">
+      <p className="mt-1 text-sm text-brand-ink/70">
         Scan the QR code on the customer&apos;s pass, or type the card code.
       </p>
 
@@ -69,7 +69,7 @@ export function ScanPanel() {
           setCameraError(null);
           setScanning((on) => !on);
         }}
-        className="mt-3 w-full rounded-xl border-2 border-merkur-deep/20 px-4 py-3 text-sm font-bold"
+        className="mt-3 w-full rounded-xl border-2 border-brand-ink/20 px-4 py-3 text-sm font-bold"
       >
         {scanning ? "Stop camera" : "Open camera"}
       </button>
@@ -86,7 +86,7 @@ export function ScanPanel() {
             type="text"
             autoComplete="off"
             placeholder="WEL-0001"
-            className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-3 text-base"
+            className="mt-1 w-full rounded-xl border border-brand-ink/20 px-3 py-3 text-base"
           />
         </div>
         <label className="flex items-center gap-2 text-sm font-medium">
@@ -96,7 +96,7 @@ export function ScanPanel() {
         <button
           type="submit"
           disabled={pending}
-          className="w-full rounded-xl bg-merkur-deep px-4 py-3 text-base font-bold text-white disabled:opacity-60"
+          className="w-full rounded-xl bg-brand-ink px-4 py-3 text-base font-bold text-brand-on-ink disabled:opacity-60"
         >
           {pending ? "Adding…" : "Add stamp"}
         </button>
@@ -111,7 +111,7 @@ export function ScanPanel() {
         <p
           role="status"
           className={`mt-3 rounded-lg p-2.5 text-sm font-medium ${
-            state.ok ? "bg-merkur-sun/20" : "bg-red-50 text-red-800"
+            state.ok ? "bg-brand-accent/20" : "bg-red-50 text-red-800"
           }`}
         >
           {state.message}

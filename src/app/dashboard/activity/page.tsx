@@ -7,8 +7,8 @@ import { VoidButton } from "./VoidButton";
 export const dynamic = "force-dynamic";
 
 const KIND_LABEL = {
-  registration: { text: "Registered", style: "bg-merkur-deep/10" },
-  approved: { text: "Stamp added", style: "bg-merkur-sun/30" },
+  registration: { text: "Registered", style: "bg-brand-ink/10" },
+  approved: { text: "Stamp added", style: "bg-brand-accent/30" },
   rejected: { text: "Rejected", style: "bg-red-100 text-red-800" },
   voided: { text: "Stamp voided", style: "bg-red-100 text-red-800" },
 } as const;
@@ -23,13 +23,13 @@ export default async function ActivityPage() {
   return (
     <div>
       <h2 className="text-base font-bold">Activity</h2>
-      <p className="mt-1 text-sm text-merkur-deep/70">
+      <p className="mt-1 text-sm text-brand-ink/70">
         Every registration and decision, newest first.
         {staff.role === "manager" ? " As a manager you can void a stamp given by mistake." : ""}
       </p>
 
       {entries.length === 0 ? (
-        <p className="mt-4 rounded-xl bg-white p-6 text-center text-sm text-merkur-deep/70 shadow-sm">
+        <p className="mt-4 rounded-xl bg-white p-6 text-center text-sm text-brand-ink/70 shadow-sm">
           Nothing has happened yet.
         </p>
       ) : (
@@ -42,9 +42,9 @@ export default async function ActivityPage() {
                   <div>
                     <p className="text-sm font-bold">
                       {entry.customerName}{" "}
-                      <span className="font-normal text-merkur-deep/70">{entry.cardCode}</span>
+                      <span className="font-normal text-brand-ink/70">{entry.cardCode}</span>
                     </p>
-                    <p className="mt-1 text-xs text-merkur-deep/60">
+                    <p className="mt-1 text-xs text-brand-ink/60">
                       {formatLocal(entry.at, staff.venueTimeZone)}
                       {entry.staffName ? ` · ${entry.staffName}` : ""}
                       {entry.idChecked ? " · ID checked" : ""}

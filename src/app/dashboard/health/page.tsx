@@ -17,8 +17,8 @@ type Row = {
 };
 
 const STATE_STYLE: Record<Row["state"], string> = {
-  ok: "bg-merkur-sun/30",
-  off: "bg-merkur-deep/10",
+  ok: "bg-brand-accent/30",
+  off: "bg-brand-ink/10",
   bad: "bg-red-100 text-red-800",
 };
 
@@ -115,7 +115,7 @@ export default async function HealthPage() {
   return (
     <div>
       <h2 className="text-base font-bold">System check</h2>
-      <p className="mt-1 text-sm text-merkur-deep/70">
+      <p className="mt-1 text-sm text-brand-ink/70">
         What is switched on and what is working. No key, password or connection string appears on
         this page, so it is safe to screenshot and send on.
       </p>
@@ -126,7 +126,7 @@ export default async function HealthPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-base font-bold">{row.label}</p>
-                <p className="mt-0.5 text-sm text-merkur-deep/80">{row.detail}</p>
+                <p className="mt-0.5 text-sm text-brand-ink/80">{row.detail}</p>
               </div>
               <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATE_STYLE[row.state]}`}>
                 {STATE_WORD[row.state]}
@@ -136,7 +136,7 @@ export default async function HealthPage() {
         ))}
       </ul>
 
-      <p className="mt-5 max-w-2xl text-xs text-merkur-deep/70">
+      <p className="mt-5 max-w-2xl text-xs text-brand-ink/70">
         &ldquo;Off&rdquo; is not a fault: a Wallet with no keys stays off on purpose, and the web
         card works without it. &ldquo;Problem&rdquo; means something that was meant to work is not.
       </p>

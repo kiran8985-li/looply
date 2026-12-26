@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { brandOf, brandStyle } from "@/domain/branding";
 import { getContainer } from "@/config/container";
 import { campaignPhase, stampLabelsFor } from "@/domain/campaign";
 import { formatLocal } from "@/domain/calendar";
@@ -25,13 +26,13 @@ export default async function JoinPage({ params, searchParams }: Props) {
   const labels = stampLabelsFor(campaign);
 
   return (
-    <main className="mx-auto max-w-md px-5 py-8">
+    <main className="mx-auto max-w-md px-5 py-8" style={brandStyle(brandOf(organisation))}>
       <header>
-        <p className="text-xs font-semibold tracking-widest text-merkur-deep/60 uppercase">
+        <p className="text-xs font-semibold tracking-widest text-brand-ink/60 uppercase">
           {organisation.name} · {venue.name}
         </p>
         <h1 className="mt-1 text-2xl font-bold">{campaign.name}</h1>
-        <p className="mt-2 text-sm text-merkur-deep/80">
+        <p className="mt-2 text-sm text-brand-ink/80">
           {campaign.stampCount} stamps, one per visit. Runs {formatLocal(campaign.startsAt, venue.timeZone)} to{" "}
           {formatLocal(campaign.endsAt, venue.timeZone)}.
         </p>
@@ -65,7 +66,7 @@ export default async function JoinPage({ params, searchParams }: Props) {
               required
               maxLength={80}
               aria-invalid={field === "fullName"}
-              className="mt-1 w-full rounded-xl border border-merkur-deep/20 bg-white px-3 py-3 text-base"
+              className="mt-1 w-full rounded-xl border border-brand-ink/20 bg-white px-3 py-3 text-base"
             />
           </div>
 
@@ -82,7 +83,7 @@ export default async function JoinPage({ params, searchParams }: Props) {
               required
               placeholder="07700 900123"
               aria-invalid={field === "mobile"}
-              className="mt-1 w-full rounded-xl border border-merkur-deep/20 bg-white px-3 py-3 text-base"
+              className="mt-1 w-full rounded-xl border border-brand-ink/20 bg-white px-3 py-3 text-base"
             />
           </div>
 
@@ -107,12 +108,12 @@ export default async function JoinPage({ params, searchParams }: Props) {
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-merkur-deep px-4 py-4 text-base font-bold text-white"
+            className="w-full rounded-xl bg-brand-ink px-4 py-4 text-base font-bold text-brand-on-ink"
           >
             Get my card
           </button>
 
-          <p className="text-xs text-merkur-deep/70">
+          <p className="text-xs text-brand-ink/70">
             Staff check ID at the door. Your first visit appears for staff to approve.
           </p>
           <Disclaimer text={organisation.disclaimer} />
@@ -121,7 +122,7 @@ export default async function JoinPage({ params, searchParams }: Props) {
 
       <section className="mt-10">
         <h2 className="text-sm font-semibold">What you collect</h2>
-        <ol className="mt-3 space-y-1 text-sm text-merkur-deep/80">
+        <ol className="mt-3 space-y-1 text-sm text-brand-ink/80">
           {labels.map((label, index) => (
             <li key={`${index}-${label}`}>
               {index + 1}. {label}

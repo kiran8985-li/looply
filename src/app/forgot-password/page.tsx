@@ -10,13 +10,13 @@ export default function ForgotPasswordPage() {
       <h1 className="text-2xl font-bold">Forgotten password</h1>
       {isPasswordSignInConfigured() ? (
         <>
-          <p className="mt-2 text-sm text-merkur-deep/70">
+          <p className="mt-2 text-sm text-brand-ink/70">
             Give the email you sign in with and we will send a link to set a new password.
           </p>
           <ForgotPasswordForm />
         </>
       ) : (
-        <p className="mt-3 rounded-xl bg-white p-4 text-sm text-merkur-deep/80 shadow-sm">
+        <p className="mt-3 rounded-xl bg-white p-4 text-sm text-brand-ink/80 shadow-sm">
           This deployment does not use passwords yet, so there is nothing to reset.
         </p>
       )}

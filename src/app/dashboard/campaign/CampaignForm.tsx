@@ -37,7 +37,7 @@ export function CampaignForm({
         <p
           role="status"
           className={`rounded-xl p-3 text-sm font-semibold ${
-            state.ok ? "bg-merkur-sun/25" : "bg-red-50 text-red-800"
+            state.ok ? "bg-brand-accent/25" : "bg-red-50 text-red-800"
           }`}
         >
           {state.message}
@@ -55,7 +55,7 @@ export function CampaignForm({
           required
           maxLength={60}
           defaultValue={campaign.name}
-          className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+          className="mt-1 w-full rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
         />
       </div>
 
@@ -70,7 +70,7 @@ export function CampaignForm({
             type="datetime-local"
             required
             defaultValue={campaign.startsAt}
-            className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+            className="mt-1 w-full rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
           />
         </div>
         <div>
@@ -83,10 +83,10 @@ export function CampaignForm({
             type="datetime-local"
             required
             defaultValue={campaign.endsAt}
-            className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+            className="mt-1 w-full rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
           />
         </div>
-        <p className="text-xs text-merkur-deep/60 sm:col-span-2">
+        <p className="text-xs text-brand-ink/60 sm:col-span-2">
           Times are UTC. No stamp can be approved outside these dates.
         </p>
       </div>
@@ -104,9 +104,9 @@ export function CampaignForm({
           required
           defaultValue={campaign.stampCount}
           onChange={(event) => setStampCount(Number(event.target.value))}
-          className="mt-1 w-28 rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+          className="mt-1 w-28 rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
         />
-        <p className="mt-1 text-xs text-merkur-deep/60">
+        <p className="mt-1 text-xs text-brand-ink/60">
           {highestStampsHeld > 0
             ? `A customer already holds ${highestStampsHeld}, so it cannot go below that — nobody loses a stamp they have earned.`
             : "No stamps have been given yet."}
@@ -154,9 +154,9 @@ export function CampaignForm({
             maxLength={60}
             defaultValue={campaign.rewardLabel}
             placeholder="A free coffee"
-            className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+            className="mt-1 w-full rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
           />
-          <p className="mt-1 text-xs text-merkur-deep/60">
+          <p className="mt-1 text-xs text-brand-ink/60">
             Staff hand this over and tap a button to record it. Leave it empty to offer nothing.
           </p>
 
@@ -171,16 +171,16 @@ export function CampaignForm({
             max={3650}
             defaultValue={campaign.rewardExpiryDays ?? ""}
             placeholder="90"
-            className="mt-1 w-32 rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+            className="mt-1 w-32 rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
           />
-          <p className="mt-1 text-xs text-merkur-deep/60">
+          <p className="mt-1 text-xs text-brand-ink/60">
             Leave empty and the reward never lapses.
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border-2 border-dashed border-merkur-deep/25 bg-white p-4">
+        <div className="rounded-xl border-2 border-dashed border-brand-ink/25 bg-white p-4">
           <p className="text-sm font-bold">This card redeems nothing</p>
-          <p className="mt-1 text-sm text-merkur-deep/80">
+          <p className="mt-1 text-sm text-brand-ink/80">
             For a betting or gambling venue the card is a record of visits and hands nothing over.
             That is not a setting on this screen.
           </p>
@@ -189,13 +189,13 @@ export function CampaignForm({
 
       <fieldset className="rounded-xl bg-white p-4 shadow-sm">
         <legend className="text-sm font-semibold">Stamp labels</legend>
-        <p className="mb-3 text-xs text-merkur-deep/60">
+        <p className="mb-3 text-xs text-brand-ink/60">
           Display text only. The app issues nothing.
         </p>
         <div className="space-y-2">
           {campaign.stampLabels.map((label, index) => (
             <div key={index} className="flex items-center gap-2">
-              <span className="w-6 text-sm font-bold tabular-nums text-merkur-deep/60">
+              <span className="w-6 text-sm font-bold tabular-nums text-brand-ink/60">
                 {index + 1}
               </span>
               <input
@@ -205,7 +205,7 @@ export function CampaignForm({
                 maxLength={60}
                 defaultValue={label}
                 aria-label={`Stamp ${index + 1} label`}
-                className="w-full rounded-xl border border-merkur-deep/20 px-3 py-2 text-base"
+                className="w-full rounded-xl border border-brand-ink/20 px-3 py-2 text-base"
               />
             </div>
           ))}
@@ -215,7 +215,7 @@ export function CampaignForm({
       <button
         type="submit"
         disabled={pending}
-        className="rounded-xl bg-merkur-deep px-6 py-3 text-base font-bold text-white disabled:opacity-60"
+        className="rounded-xl bg-brand-ink px-6 py-3 text-base font-bold text-brand-on-ink disabled:opacity-60"
       >
         {pending ? "Saving…" : "Save campaign"}
       </button>

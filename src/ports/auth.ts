@@ -17,6 +17,10 @@ export type StaffMember = {
   /** The tenant this person works for. Every request they make is scoped to it. */
   organisationId: string;
   organisationName: string;
+  /** The tenant's own colours, for the dashboard they are about to see. */
+  organisationBrand: { ink: string; accent: string };
+  /** Their logo, where they have given one. */
+  organisationLogoUri: string | null;
   venueId: string;
   venueSlug: string;
   venueName: string;

@@ -13,7 +13,7 @@ export function Totals({ totals }: { totals: TodayTotals }) {
       {TILES.map((tile) => (
         <div key={tile.key} className="rounded-xl bg-white p-4 shadow-sm">
           <p className="text-3xl font-black tabular-nums">{totals[tile.key]}</p>
-          <p className="mt-1 text-xs font-semibold text-merkur-deep/70">{tile.label}</p>
+          <p className="mt-1 text-xs font-semibold text-brand-ink/70">{tile.label}</p>
         </div>
       ))}
     </section>

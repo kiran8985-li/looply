@@ -18,14 +18,14 @@ export default async function SetPasswordPage() {
       <h1 className="text-2xl font-bold">Choose a password</h1>
       {staff ? (
         <>
-          <p className="mt-2 text-sm text-merkur-deep/70">
+          <p className="mt-2 text-sm text-brand-ink/70">
             For {staff.name} at {staff.venueName}. At least {MIN_PASSWORD_LENGTH} characters — a
             few words you will remember is ideal.
           </p>
           <SetPasswordForm />
         </>
       ) : (
-        <p className="mt-3 rounded-xl bg-white p-4 text-sm text-merkur-deep/80 shadow-sm">
+        <p className="mt-3 rounded-xl bg-white p-4 text-sm text-brand-ink/80 shadow-sm">
           This link has expired or was already used. Ask for a new one from the sign-in page.
         </p>
       )}

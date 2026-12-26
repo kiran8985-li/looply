@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { brandOf, brandStyle } from "@/domain/branding";
 import { getContainer } from "@/config/container";
 import { campaignPhase } from "@/domain/campaign";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -38,8 +39,8 @@ export default async function CheckInPage({ params, searchParams }: Props) {
   }
 
   return (
-    <main className="mx-auto max-w-md px-5 py-8">
-      <p className="text-xs font-semibold tracking-widest text-merkur-deep/60 uppercase">
+    <main className="mx-auto max-w-md px-5 py-8" style={brandStyle(brandOf(organisation))}>
+      <p className="text-xs font-semibold tracking-widest text-brand-ink/60 uppercase">
         {organisation.name} · {venue.name}
       </p>
       <h1 className="mt-1 text-2xl font-bold">Check in</h1>
@@ -64,14 +65,14 @@ export default async function CheckInPage({ params, searchParams }: Props) {
           </p>
           <Link
             href={`/join/${venue.slug}`}
-            className="block rounded-xl bg-merkur-deep px-4 py-4 text-center text-base font-bold text-white"
+            className="block rounded-xl bg-brand-ink px-4 py-4 text-center text-base font-bold text-brand-on-ink"
           >
             I do not have a card yet
           </Link>
         </div>
       )}
 
-      <footer className="mt-8 border-t border-merkur-deep/10 pt-4">
+      <footer className="mt-8 border-t border-brand-ink/10 pt-4">
         <Disclaimer text={organisation.disclaimer} />
       </footer>
     </main>

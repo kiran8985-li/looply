@@ -66,9 +66,9 @@ export default async function CustomersPage({
           defaultValue={query}
           placeholder="Name, mobile or card code"
           aria-label="Search customers"
-          className="w-full rounded-xl border border-merkur-deep/20 bg-white px-3 py-3 text-base"
+          className="w-full rounded-xl border border-brand-ink/20 bg-white px-3 py-3 text-base"
         />
-        <button type="submit" className="rounded-xl bg-merkur-deep px-5 py-3 font-bold text-white">
+        <button type="submit" className="rounded-xl bg-brand-ink px-5 py-3 font-bold text-brand-on-ink">
           Search
         </button>
       </form>

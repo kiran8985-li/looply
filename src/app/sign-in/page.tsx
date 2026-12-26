@@ -27,7 +27,7 @@ export default async function SignInPage({
   return (
     <main className="mx-auto max-w-md px-5 py-12">
       <h1 className="text-2xl font-bold">Staff sign-in</h1>
-      <p className="mt-2 text-sm text-merkur-deep/80">Sign in to your Looply dashboard.</p>
+      <p className="mt-2 text-sm text-brand-ink/80">Sign in to your Looply dashboard.</p>
 
       {problem === "link" ? (
         <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">
@@ -51,11 +51,11 @@ export default async function SignInPage({
       ) : (
         <>
           {auth.kind === "development" ? (
-            <div className="mt-6 rounded-xl border-2 border-dashed border-merkur-deep/25 bg-white p-4">
+            <div className="mt-6 rounded-xl border-2 border-dashed border-brand-ink/25 bg-white p-4">
               <p className="text-sm font-bold">
                 {isDemoMode() ? "Demo sign-in" : "Development sign-in"}
               </p>
-              <p className="mt-1 text-sm text-merkur-deep/80">
+              <p className="mt-1 text-sm text-brand-ink/80">
                 Supabase Auth is not configured, so there are no passwords yet: an email on its
                 own signs you in. The seeded example accounts are{" "}
                 {SEEDED_EXAMPLES.join(" and ")}.
@@ -77,7 +77,7 @@ export default async function SignInPage({
       )}
 
       {isSelfServeSignUpOpen() ? (
-        <p className="mt-6 text-sm text-merkur-deep/70">
+        <p className="mt-6 text-sm text-brand-ink/70">
           No account yet?{" "}
           <Link href="/signup" className="font-semibold underline">
             Start your loyalty card

@@ -1,4 +1,4 @@
-// Looply — MERKUR digital loyalty card.
+// Looply — a multi-tenant digital loyalty card platform.
 // The database is the single source of truth. Wallet passes are copies generated from it.
 
 generator client {

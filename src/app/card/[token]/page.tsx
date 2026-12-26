@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getContainer } from "@/config/container";
+import { brandOf, brandStyle } from "@/domain/branding";
 import { stampLabelsFor } from "@/domain/campaign";
 import { formatLocal } from "@/domain/calendar";
 import { cardStatusFor, stampsLabel, stampsRemaining } from "@/domain/stamp-rules";
@@ -52,7 +53,9 @@ export default async function CardPage({ params, searchParams }: Props) {
   const approved = visits.filter((v) => v.status === "approved");
 
   return (
-    <main className="mx-auto max-w-md px-5 pt-8 pb-20">
+    // Through brandStyle, so what reaches the style attribute has been checked to be a colour,
+    // and the text on it is the one that can actually be read on it.
+    <main className="mx-auto max-w-md px-5 pt-8 pb-20" style={brandStyle(brandOf(organisation))}>
       {notice ? (
         <p role="status" className="mb-4 rounded-xl bg-white p-4 text-sm font-medium shadow-sm">
           {notice}
@@ -60,23 +63,32 @@ export default async function CardPage({ params, searchParams }: Props) {
       ) : null}
 
       {welcomeBack ? (
-        <p className="mb-4 rounded-xl bg-merkur-sun/20 p-3 text-sm font-medium">
+        <p className="mb-4 rounded-xl bg-brand-accent/20 p-3 text-sm font-medium">
           You already have a card for this campaign — here it is.
         </p>
       ) : null}
 
-      <section
-        className="rounded-2xl p-5 text-white shadow-lg"
-        style={{ backgroundColor: organisation.brandInk }}
-      >
+      <section className="rounded-2xl bg-brand-ink p-5 text-brand-on-ink shadow-lg">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold tracking-widest uppercase opacity-70">
-              {organisation.name} · {venue.name}
-            </p>
-            <h1 className="mt-1 text-xl font-bold">{campaign.name}</h1>
+          <div className="flex items-start gap-3">
+            {organisation.logoUri ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={organisation.logoUri}
+                alt=""
+                width={40}
+                height={40}
+                className="size-10 shrink-0 rounded-lg bg-current/10 object-contain"
+              />
+            ) : null}
+            <div>
+              <p className="text-xs font-semibold tracking-widest uppercase opacity-70">
+                {organisation.name} · {venue.name}
+              </p>
+              <h1 className="mt-1 text-xl font-bold">{campaign.name}</h1>
+            </div>
           </div>
-          <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
+          <span className="rounded-full bg-current/15 px-3 py-1 text-xs font-bold">
             {STATUS_TEXT[status]}
           </span>
         </div>
@@ -92,7 +104,7 @@ export default async function CardPage({ params, searchParams }: Props) {
       </section>
 
       {reward.state === "ready" ? (
-        <p className="mt-5 rounded-xl bg-merkur-sun/25 p-4 text-sm font-semibold">
+        <p className="mt-5 rounded-xl bg-brand-accent/25 p-4 text-sm font-semibold">
           Your card is full. Ask a member of staff for {reward.rewardLabel}.
           {reward.lapsesOn ? (
             <span className="block font-normal">Collect it by {reward.lapsesOn}.</span>
@@ -111,7 +123,7 @@ export default async function CardPage({ params, searchParams }: Props) {
           Your visit is waiting for a member of staff to approve it. Show this screen at the counter.
         </p>
       ) : status === "active" ? (
-        <p className="mt-5 text-sm text-merkur-deep/80">
+        <p className="mt-5 text-sm text-brand-ink/80">
           {stampsRemaining(card, campaign)} stamps to go. Tap the check-in tag on your next visit.
         </p>
       ) : null}
@@ -122,16 +134,16 @@ export default async function CardPage({ params, searchParams }: Props) {
           <div className="mt-3 space-y-2">
             <a
               href={`/api/wallet/google?token=${encodeURIComponent(token)}`}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-merkur-ink px-4 py-3.5 text-base font-bold text-white"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 py-3.5 text-base font-bold text-white"
             >
               Add to Google Wallet
             </a>
-            <p className="text-xs text-merkur-deep/70">
+            <p className="text-xs text-brand-ink/70">
               The pass updates by itself when staff add a stamp.
             </p>
           </div>
         ) : (
-          <p className="mt-2 text-sm text-merkur-deep/80">
+          <p className="mt-2 text-sm text-brand-ink/80">
             Google Wallet is not switched on yet. Save this page to your home screen — the stamps
             on it are the real record.
           </p>
@@ -141,9 +153,9 @@ export default async function CardPage({ params, searchParams }: Props) {
       <section className="mt-6">
         <h2 className="text-sm font-semibold">Your visits</h2>
         {approved.length === 0 ? (
-          <p className="mt-2 text-sm text-merkur-deep/70">No approved visits yet.</p>
+          <p className="mt-2 text-sm text-brand-ink/70">No approved visits yet.</p>
         ) : (
-          <ol className="mt-2 space-y-1 text-sm text-merkur-deep/80">
+          <ol className="mt-2 space-y-1 text-sm text-brand-ink/80">
             {approved.map((visit, index) => (
               <li key={visit.id}>
                 Stamp {index + 1} · {visit.decidedAt ? formatLocal(visit.decidedAt, venue.timeZone) : visit.approvedDate}
@@ -153,8 +165,8 @@ export default async function CardPage({ params, searchParams }: Props) {
         )}
       </section>
 
-      <footer className="mt-8 space-y-2 border-t border-merkur-deep/10 pt-4">
-        <p className="text-xs text-merkur-deep/70">
+      <footer className="mt-8 space-y-2 border-t border-brand-ink/10 pt-4">
+        <p className="text-xs text-brand-ink/70">
           Campaign {formatLocal(campaign.startsAt, venue.timeZone)} to {formatLocal(campaign.endsAt, venue.timeZone)}. Staff check
           ID at the door.
         </p>

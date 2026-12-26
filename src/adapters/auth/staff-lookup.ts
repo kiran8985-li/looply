@@ -1,6 +1,7 @@
 /** Reading a staff member and their venue, shared by both auth adapters. */
 
 import { prisma } from "@/adapters/db/prisma/client";
+import { brandOf } from "@/domain/branding";
 import type { StaffMember } from "@/ports/auth";
 
 type Row = {
@@ -11,7 +12,12 @@ type Row = {
   role: StaffMember["role"];
   organisationId: string;
   venueId: string;
-  organisation: { name: string };
+  organisation: {
+    name: string;
+    brandInk: string | null;
+    brandAccent: string | null;
+    logoUri: string | null;
+  };
   venue: { slug: string; name: string; timeZone: string };
 };
 
@@ -24,6 +30,9 @@ function toStaff(row: Row): StaffMember {
     role: row.role,
     organisationId: row.organisationId,
     organisationName: row.organisation.name,
+    // Through brandOf, so whatever is in the column reaches the page as two real colours.
+    organisationBrand: brandOf(row.organisation),
+    organisationLogoUri: row.organisation.logoUri,
     venueId: row.venueId,
     venueSlug: row.venue.slug,
     venueName: row.venue.name,

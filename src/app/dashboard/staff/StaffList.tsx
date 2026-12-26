@@ -17,7 +17,7 @@ function SetupLink({ link, who, message }: { link: string; who: string; message:
   return (
     <section
       role="status"
-      className="mt-4 rounded-xl border-2 border-merkur-amber bg-white p-4 shadow-sm"
+      className="mt-4 rounded-xl border-2 border-brand-accent bg-white p-4 shadow-sm"
     >
       <p className="text-sm font-bold">{message}</p>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -26,9 +26,9 @@ function SetupLink({ link, who, message }: { link: string; who: string; message:
         alt={`QR code of the password link for ${who}`}
         width={220}
         height={220}
-        className="mt-3 size-[220px] rounded-xl border border-merkur-deep/10"
+        className="mt-3 size-[220px] rounded-xl border border-brand-ink/10"
       />
-      <p className="mt-2 text-sm text-merkur-deep/80">
+      <p className="mt-2 text-sm text-brand-ink/80">
         Ask {who} to scan this on their own phone and choose a password. It works once, and only
         for a short while.
       </p>
@@ -36,12 +36,12 @@ function SetupLink({ link, who, message }: { link: string; who: string; message:
         <summary className="cursor-pointer text-sm font-semibold">
           They have no phone here
         </summary>
-        <p className="mt-2 text-xs break-all text-merkur-deep/70">{link}</p>
+        <p className="mt-2 text-xs break-all text-brand-ink/70">{link}</p>
       </details>
       <button
         type="button"
         onClick={() => setDone(true)}
-        className="mt-3 rounded-xl bg-merkur-deep px-4 py-2.5 text-sm font-bold text-white"
+        className="mt-3 rounded-xl bg-brand-ink px-4 py-2.5 text-sm font-bold text-brand-on-ink"
       >
         Done, hide it
       </button>
@@ -86,7 +86,7 @@ export function StaffList({
         <p
           role="status"
           className={`mt-4 rounded-xl p-3 text-sm font-semibold ${
-            result.ok ? "bg-merkur-sun/25" : "bg-red-50 text-red-800"
+            result.ok ? "bg-brand-accent/25" : "bg-red-50 text-red-800"
           }`}
         >
           {result.message}
@@ -101,10 +101,10 @@ export function StaffList({
                 <p className="text-base font-bold">
                   {person.name}
                   {person.id === me.id ? (
-                    <span className="ml-2 text-xs font-semibold text-merkur-deep/60">you</span>
+                    <span className="ml-2 text-xs font-semibold text-brand-ink/60">you</span>
                   ) : null}
                 </p>
-                <p className="text-sm text-merkur-deep/70">
+                <p className="text-sm text-brand-ink/70">
                   {person.email ?? "no email"} · {person.venueName}
                 </p>
               </div>
@@ -121,7 +121,7 @@ export function StaffList({
                     name="role"
                     defaultValue={person.role}
                     disabled={changing || adding}
-                    className="rounded-xl border border-merkur-deep/20 px-3 py-2 text-sm font-semibold"
+                    className="rounded-xl border border-brand-ink/20 px-3 py-2 text-sm font-semibold"
                   >
                     <option value="staff">Staff</option>
                     <option value="manager">Manager</option>
@@ -129,7 +129,7 @@ export function StaffList({
                   <button
                     type="submit"
                     disabled={changing || adding}
-                    className="rounded-xl border-2 border-merkur-deep/20 px-3 py-2 text-sm font-bold disabled:opacity-60"
+                    className="rounded-xl border-2 border-brand-ink/20 px-3 py-2 text-sm font-bold disabled:opacity-60"
                   >
                     Save
                   </button>
@@ -142,7 +142,7 @@ export function StaffList({
                     <button
                       type="submit"
                       disabled={changing || adding}
-                      className="rounded-xl border-2 border-merkur-deep/20 px-3 py-2 text-sm font-bold disabled:opacity-60"
+                      className="rounded-xl border-2 border-brand-ink/20 px-3 py-2 text-sm font-bold disabled:opacity-60"
                     >
                       Password link
                     </button>
@@ -183,7 +183,7 @@ export function StaffList({
               required
               maxLength={60}
               aria-invalid={result?.field === "name"}
-              className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+              className="mt-1 w-full rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
             />
           </div>
           <div>
@@ -197,7 +197,7 @@ export function StaffList({
               required
               maxLength={120}
               aria-invalid={result?.field === "email"}
-              className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+              className="mt-1 w-full rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
             />
           </div>
           <div>
@@ -208,7 +208,7 @@ export function StaffList({
               id="role"
               name="role"
               defaultValue="staff"
-              className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+              className="mt-1 w-full rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
             >
               <option value="staff">Staff</option>
               <option value="manager">Manager</option>
@@ -222,7 +222,7 @@ export function StaffList({
               id="venueId"
               name="venueId"
               defaultValue={venues[0]?.id}
-              className="mt-1 w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+              className="mt-1 w-full rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
             >
               {venues.map((venue) => (
                 <option key={venue.id} value={venue.id}>
@@ -235,7 +235,7 @@ export function StaffList({
         <button
           type="submit"
           disabled={adding || changing}
-          className="mt-4 rounded-xl bg-merkur-deep px-5 py-3 text-base font-bold text-white disabled:opacity-60"
+          className="mt-4 rounded-xl bg-brand-ink px-5 py-3 text-base font-bold text-brand-on-ink disabled:opacity-60"
         >
           {adding ? "Adding…" : "Add to the team"}
         </button>

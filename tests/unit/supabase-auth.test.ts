@@ -15,6 +15,8 @@ const demoStaff: StaffMember = {
   role: "staff",
   organisationId: "org-1",
   organisationName: "Demo Leisure",
+  organisationBrand: { ink: "#1c2a4a", accent: "#f5b000" },
+  organisationLogoUri: null,
   venueId: "venue-1",
   venueSlug: "welling",
   venueName: "Welling",

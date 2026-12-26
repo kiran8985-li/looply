@@ -1,10 +1,31 @@
 @import "tailwindcss";
 
+/**
+ * Colours.
+ *
+ * `--color-brand-*` are what components use, and these are the platform's own defaults. A page
+ * that knows its tenant overrides these same four properties on a wrapper, with brandStyle from
+ * src/domain/branding.ts, and everything inside follows. A page with no tenant — the sign-in
+ * screen, an error page — simply never overrides them and gets Looply's own.
+ *
+ * The override has to be of these exact names. A custom property is substituted where it is
+ * declared, so an indirection like `--color-brand-ink: var(--brand-ink, #1c2a4a)` would resolve
+ * here at `:root` and inherit that fixed value downwards.
+ *
+ * `--brand-on-ink` and `--brand-on-accent` are chosen from the tenant's colours rather than
+ * fixed, so a venue with a pale brand does not end up with white text on it. See
+ * src/domain/branding.ts.
+ *
+ * No tenant's name appears here, or anywhere else in the code (CLAUDE.md section 1).
+ */
 @theme {
-  --color-merkur-ink: #141414;
-  --color-merkur-sun: #f5b000;
-  --color-merkur-deep: #1c2a4a;
-  --color-merkur-paper: #faf7f2;
+  --color-ink: #141414;
+  --color-paper: #faf7f2;
+
+  --color-brand-ink: #1c2a4a;
+  --color-brand-on-ink: #ffffff;
+  --color-brand-accent: #f5b000;
+  --color-brand-on-accent: #141414;
 }
 
 html {
@@ -12,6 +33,6 @@ html {
 }
 
 body {
-  background-color: var(--color-merkur-paper);
-  color: var(--color-merkur-ink);
+  background-color: var(--color-paper);
+  color: var(--color-ink);
 }

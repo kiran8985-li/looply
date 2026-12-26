@@ -14,7 +14,7 @@ export default async function NewCustomerPage() {
     <div className="space-y-5">
       <header>
         <h2 className="text-xl font-bold">New customer</h2>
-        <p className="mt-1 text-sm text-merkur-deep/70">
+        <p className="mt-1 text-sm text-brand-ink/70">
           Type their details, then turn the tablet around so they can agree and scan.
         </p>
       </header>
@@ -27,7 +27,7 @@ export default async function NewCustomerPage() {
           stampCount={found.campaign.stampCount}
         />
       ) : (
-        <p className="rounded-2xl bg-white p-5 text-sm text-merkur-deep/80 shadow-sm">
+        <p className="rounded-2xl bg-white p-5 text-sm text-brand-ink/80 shadow-sm">
           There is no campaign running at this venue, so there is no card to give out. A manager
           can start one on the Campaign screen.
         </p>

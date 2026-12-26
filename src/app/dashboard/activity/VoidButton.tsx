@@ -34,7 +34,7 @@ export function VoidButton({ visitId, customerName }: { visitId: string; custome
         required
         maxLength={200}
         placeholder="Stamped the wrong card"
-        className="w-full rounded-xl border border-merkur-deep/20 px-3 py-2.5 text-base"
+        className="w-full rounded-xl border border-brand-ink/20 px-3 py-2.5 text-base"
       />
       <div className="flex gap-2">
         <button
@@ -47,7 +47,7 @@ export function VoidButton({ visitId, customerName }: { visitId: string; custome
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-xl border-2 border-merkur-deep/20 px-4 py-2.5 text-sm font-bold"
+          className="rounded-xl border-2 border-brand-ink/20 px-4 py-2.5 text-sm font-bold"
         >
           Cancel
         </button>

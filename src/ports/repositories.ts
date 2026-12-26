@@ -283,7 +283,28 @@ export interface TenantStore {
   create(input: TenantSignUp): Promise<TenantCreated>;
   /** Whether anyone already signed up with this email. */
   emailTaken(email: string): Promise<boolean>;
+  /** The tenant's own look, for the screen that edits it. */
+  branding(scope: TenantScope): Promise<TenantBranding | null>;
+  /** Save it. The gambling disclaimer rule is checked here too, by the database. */
+  saveBranding(scope: TenantScope, input: TenantBrandingInput): Promise<void>;
 }
+
+export type TenantBranding = {
+  organisationName: string;
+  sector: "general" | "gambling_betting";
+  brandInk: string;
+  brandAccent: string;
+  logoUri: string | null;
+  disclaimer: string;
+};
+
+export type TenantBrandingInput = {
+  organisationName: string;
+  brandInk: string;
+  brandAccent: string;
+  logoUri: string | null;
+  disclaimer: string;
+};
 
 export interface RegistrationStore {
   /**

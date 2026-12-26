@@ -7,7 +7,7 @@ import { DEFAULT_DISCLAIMER } from "@/domain/types";
  */
 export function Disclaimer({ text, className = "" }: { text?: string; className?: string }) {
   return (
-    <p className={`text-xs font-medium tracking-wide text-merkur-deep/70 ${className}`}>
+    <p className={`text-xs font-medium tracking-wide text-brand-ink/70 ${className}`}>
       {text?.trim() || DEFAULT_DISCLAIMER}
     </p>
   );

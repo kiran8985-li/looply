@@ -6,7 +6,7 @@ import { COMMON_TIME_ZONES } from "@/domain/calendar";
 import { signUpAction, type SignUpState } from "./actions";
 
 const FIELD =
-  "mt-1 w-full rounded-xl border border-merkur-deep/20 bg-white px-3 py-3 text-base";
+  "mt-1 w-full rounded-xl border border-brand-ink/20 bg-white px-3 py-3 text-base";
 
 export function SignUpForm({ withPassword }: { withPassword: boolean }) {
   const [state, submit, pending] = useActionState<SignUpState, FormData>(signUpAction, null);
@@ -17,7 +17,7 @@ export function SignUpForm({ withPassword }: { withPassword: boolean }) {
         <p
           role={state.ok ? "status" : "alert"}
           className={`rounded-xl p-3 text-sm font-medium ${
-            state.ok ? "bg-merkur-sun/25" : "bg-red-50 text-red-800"
+            state.ok ? "bg-brand-accent/25" : "bg-red-50 text-red-800"
           }`}
         >
           {state.message}
@@ -38,7 +38,7 @@ export function SignUpForm({ withPassword }: { withPassword: boolean }) {
           aria-invalid={state?.field === "organisationName"}
           className={FIELD}
         />
-        <p className="mt-1 text-xs text-merkur-deep/60">Shown on your customers&apos; cards.</p>
+        <p className="mt-1 text-xs text-brand-ink/60">Shown on your customers&apos; cards.</p>
       </div>
 
       <div>
@@ -55,7 +55,7 @@ export function SignUpForm({ withPassword }: { withPassword: boolean }) {
           aria-invalid={state?.field === "venueName"}
           className={FIELD}
         />
-        <p className="mt-1 text-xs text-merkur-deep/60">You can add more later.</p>
+        <p className="mt-1 text-xs text-brand-ink/60">You can add more later.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -107,7 +107,7 @@ export function SignUpForm({ withPassword }: { withPassword: boolean }) {
               aria-invalid={state?.field === "password"}
               className={FIELD}
             />
-            <p className="mt-1 text-xs text-merkur-deep/60">
+            <p className="mt-1 text-xs text-brand-ink/60">
               At least {MIN_PASSWORD_LENGTH} characters. A few words you will remember.
             </p>
           </div>
@@ -142,9 +142,9 @@ export function SignUpForm({ withPassword }: { withPassword: boolean }) {
           defaultValue={6}
           required
           aria-invalid={state?.field === "stampCount"}
-          className="mt-1 w-28 rounded-xl border border-merkur-deep/20 bg-white px-3 py-3 text-base"
+          className="mt-1 w-28 rounded-xl border border-brand-ink/20 bg-white px-3 py-3 text-base"
         />
-        <p className="mt-1 text-xs text-merkur-deep/60">
+        <p className="mt-1 text-xs text-brand-ink/60">
           Change this, the dates and the wording whenever you like.
         </p>
       </div>
@@ -166,7 +166,7 @@ export function SignUpForm({ withPassword }: { withPassword: boolean }) {
             </option>
           ))}
         </select>
-        <p className="mt-1 text-xs text-merkur-deep/60">
+        <p className="mt-1 text-xs text-brand-ink/60">
           &ldquo;One stamp per day&rdquo; is counted from midnight here, not in London.
         </p>
       </div>
@@ -179,7 +179,7 @@ export function SignUpForm({ withPassword }: { withPassword: boolean }) {
           <option value="general">Café, bar, shop, salon or similar</option>
           <option value="gambling_betting">Betting or gambling venue</option>
         </select>
-        <p className="mt-1 text-xs text-merkur-deep/60">
+        <p className="mt-1 text-xs text-brand-ink/60">
           A betting or gambling venue&apos;s card records visits and redeems nothing. That cannot
           be changed later from the dashboard.
         </p>
@@ -206,7 +206,7 @@ export function SignUpForm({ withPassword }: { withPassword: boolean }) {
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-xl bg-merkur-deep px-4 py-4 text-base font-bold text-white disabled:opacity-60"
+        className="w-full rounded-xl bg-brand-ink px-4 py-4 text-base font-bold text-brand-on-ink disabled:opacity-60"
       >
         {pending ? "Setting it up…" : "Create my loyalty card"}
       </button>

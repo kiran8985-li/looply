@@ -26,7 +26,7 @@ describe("toSlug", () => {
     ["The Crown & Anchor", "the-crown-anchor"],
     ["  Spaces   everywhere ", "spaces-everywhere"],
     ["Café Niçoise", "cafe-nicoise"],
-    ["MERKUR Slots", "merkur-slots"],
+    ["ACME Lanes", "acme-lanes"],
     ["!!!", ""],
   ])("turns %s into %s", (input, expected) => {
     expect(toSlug(input)).toBe(expected);

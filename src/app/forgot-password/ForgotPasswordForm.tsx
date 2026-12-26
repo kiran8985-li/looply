@@ -16,7 +16,7 @@ export function ForgotPasswordForm() {
       <p role="status" className="mt-5 rounded-xl bg-white p-4 text-sm shadow-sm">
         If that email has an account here, a link to set a new password is on its way.
         <br />
-        <span className="mt-2 block text-merkur-deep/70">
+        <span className="mt-2 block text-brand-ink/70">
           Nothing arriving? A manager can make you one on the Staff screen and show it to you —
           that works even when this venue has no email set up.
         </span>
@@ -41,13 +41,13 @@ export function ForgotPasswordForm() {
           type="email"
           autoComplete="username"
           required
-          className="mt-1 w-full rounded-xl border border-merkur-deep/20 bg-white px-3 py-3 text-base"
+          className="mt-1 w-full rounded-xl border border-brand-ink/20 bg-white px-3 py-3 text-base"
         />
       </div>
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-xl bg-merkur-deep px-4 py-3.5 text-base font-bold text-white disabled:opacity-60"
+        className="w-full rounded-xl bg-brand-ink px-4 py-3.5 text-base font-bold text-brand-on-ink disabled:opacity-60"
       >
         {pending ? "Sending…" : "Send the link"}
       </button>

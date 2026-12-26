@@ -10,6 +10,7 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MANDATORY_GAMBLING_DISCLAIMER } from "@/domain/branding";
 import { ERASED_NAME } from "@/domain/erasure";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
@@ -445,6 +446,68 @@ describeDb("database-level rules", () => {
       expect(after.registeredByStaffId).toBeNull();
 
       await prisma.customer.delete({ where: { id: c.id } });
+    });
+  });
+
+  describe("a gambling tenant's disclaimer", () => {
+    it("refuses wording that invites play", () => {
+      // The reason this is in the database as well as the domain: the cost of getting it wrong
+      // is a gambling venue advertising an incentive on a card a regulator may read.
+      return expect(
+        prisma.organisation.create({
+          data: {
+            name: "Demo Betting",
+            slug: `demo-bet-${randomUUID().slice(0, 8)}`,
+            sector: "gambling_betting",
+            disclaimer: "Collect 6 stamps for a free spin!",
+          },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it("refuses an edit that quietly replaces it later", async () => {
+      const org = await prisma.organisation.create({
+        data: {
+          name: "Demo Betting",
+          slug: `demo-bet-${randomUUID().slice(0, 8)}`,
+          sector: "gambling_betting",
+        },
+      });
+      await expect(
+        prisma.organisation.update({
+          where: { id: org.id },
+          data: { disclaimer: "Six visits, one free bet." },
+        }),
+      ).rejects.toThrow();
+      await prisma.organisation.delete({ where: { id: org.id } });
+    });
+
+    it("lets any other tenant write their own", async () => {
+      const org = await prisma.organisation.create({
+        data: {
+          name: "Demo Cafe",
+          slug: `demo-cafe-${randomUUID().slice(0, 8)}`,
+          sector: "general",
+          disclaimer: "A card for our regulars.",
+        },
+      });
+      expect(org.disclaimer).toBe("A card for our regulars.");
+      await prisma.organisation.delete({ where: { id: org.id } });
+    });
+
+    it("agrees with the domain about the exact wording", async () => {
+      // If MANDATORY_GAMBLING_DISCLAIMER ever changes without the migration changing too, every
+      // gambling tenant's save starts failing in production and nowhere else.
+      const org = await prisma.organisation.create({
+        data: {
+          name: "Demo Betting",
+          slug: `demo-bet-${randomUUID().slice(0, 8)}`,
+          sector: "gambling_betting",
+          disclaimer: MANDATORY_GAMBLING_DISCLAIMER,
+        },
+      });
+      expect(org.disclaimer).toBe(MANDATORY_GAMBLING_DISCLAIMER);
+      await prisma.organisation.delete({ where: { id: org.id } });
     });
   });
 

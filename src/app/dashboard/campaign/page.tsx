@@ -31,7 +31,7 @@ export default async function CampaignPage() {
   return (
     <div>
       <h2 className="text-base font-bold">Campaign</h2>
-      <p className="mt-1 text-sm text-merkur-deep/70">
+      <p className="mt-1 text-sm text-brand-ink/70">
         Dates and stamp labels for {found.venue.name}. Every change is written to the audit log.
       </p>
       <CampaignForm

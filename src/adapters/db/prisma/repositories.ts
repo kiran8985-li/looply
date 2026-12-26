@@ -9,6 +9,8 @@ import { walletRevokeKey } from "@/domain/outbox";
 import { WALLET_REVOKE } from "@/domain/services/wallet-push";
 import { publicCardCode } from "@/domain/registration";
 import type {
+  TenantBranding,
+  TenantBrandingInput,
   EraseCustomerInput,
   EraseCustomerResult,
   ApprovalWrite,
@@ -436,6 +438,45 @@ export class PrismaHealthRepository implements HealthRepository {
 }
 
 export class PrismaTenantStore implements TenantStore {
+  async branding(scope: TenantScope): Promise<TenantBranding | null> {
+    const row = await prisma.organisation.findUnique({
+      where: { id: scope.organisationId },
+      select: {
+        name: true,
+        sector: true,
+        brandInk: true,
+        brandAccent: true,
+        logoUri: true,
+        disclaimer: true,
+      },
+    });
+    if (!row) return null;
+    return {
+      organisationName: row.name,
+      sector: row.sector,
+      brandInk: row.brandInk,
+      brandAccent: row.brandAccent,
+      logoUri: row.logoUri,
+      disclaimer: row.disclaimer,
+    };
+  }
+
+  async saveBranding(scope: TenantScope, input: TenantBrandingInput): Promise<void> {
+    // Scoped by id, so this can only ever write the caller's own organisation. The sector is
+    // not among the fields: what kind of business a tenant is is not a setting (CLAUDE.md
+    // section 1), and leaving it out means no future call site can pass one by accident.
+    await prisma.organisation.update({
+      where: { id: scope.organisationId },
+      data: {
+        name: input.organisationName,
+        brandInk: input.brandInk,
+        brandAccent: input.brandAccent,
+        logoUri: input.logoUri,
+        disclaimer: input.disclaimer,
+      },
+    });
+  }
+
   async takenOrganisationSlugs(): Promise<string[]> {
     const rows = await prisma.organisation.findMany({ select: { slug: true } });
     return rows.map((row) => row.slug);

@@ -103,8 +103,8 @@ function ErasePanel({
 }
 
 const STATUS_STYLE: Record<Row["status"], string> = {
-  active: "bg-merkur-deep/10",
-  completed: "bg-merkur-sun/30",
+  active: "bg-brand-ink/10",
+  completed: "bg-brand-accent/30",
   expired: "bg-red-100 text-red-800",
 };
 
@@ -127,7 +127,7 @@ export function CustomerList({
 
   if (rows.length === 0) {
     return (
-      <p className="mt-4 rounded-xl bg-white p-6 text-center text-sm text-merkur-deep/70 shadow-sm">
+      <p className="mt-4 rounded-xl bg-white p-6 text-center text-sm text-brand-ink/70 shadow-sm">
         {query ? `Nothing matches “${query}”.` : "No customers yet."}
       </p>
     );
@@ -139,7 +139,7 @@ export function CustomerList({
         <p
           role="status"
           className={`mt-4 rounded-xl p-3 text-sm font-semibold ${
-            erase.ok ? "bg-merkur-deep/10" : "bg-red-50 text-red-800"
+            erase.ok ? "bg-brand-ink/10" : "bg-red-50 text-red-800"
           }`}
         >
           {erase.message}
@@ -150,7 +150,7 @@ export function CustomerList({
         <p
           role="status"
           className={`mt-4 rounded-xl p-3 text-sm font-semibold ${
-            state.ok ? "bg-merkur-sun/25" : "bg-red-50 text-red-800"
+            state.ok ? "bg-brand-accent/25" : "bg-red-50 text-red-800"
           }`}
         >
           {state.message}
@@ -164,22 +164,22 @@ export function CustomerList({
               <div>
                 <p className="text-base font-bold">
                   {row.erasedAt ? (
-                    <span className="text-merkur-deep/50 italic">Erased customer</span>
+                    <span className="text-brand-ink/50 italic">Erased customer</span>
                   ) : (
                     row.customerName
                   )}
                 </p>
-                <p className="text-sm text-merkur-deep/70">
+                <p className="text-sm text-brand-ink/70">
                   {row.cardCode}
                   {row.mobile ? ` · ${row.mobile}` : ""}
                 </p>
                 {row.erasedAt ? (
-                  <p className="mt-1 text-xs text-merkur-deep/60">
+                  <p className="mt-1 text-xs text-brand-ink/60">
                     Erased {row.erasedAt}. The stamps below are what the venue did, kept without
                     anyone&rsquo;s name on them.
                   </p>
                 ) : null}
-                <p className="mt-1 text-xs text-merkur-deep/60">
+                <p className="mt-1 text-xs text-brand-ink/60">
                   {row.lastVisit ? `Last stamp ${row.lastVisit}` : "No stamps yet"}
                   {row.pending > 0 ? ` · ${row.pending} waiting for approval` : ""}
                 </p>
@@ -196,7 +196,7 @@ export function CustomerList({
                 {row.erasedAt ? null : (
                   <Link
                     href={`/card/${row.token}`}
-                    className="rounded-lg border-2 border-merkur-deep/20 px-3 py-1.5 text-sm font-bold"
+                    className="rounded-lg border-2 border-brand-ink/20 px-3 py-1.5 text-sm font-bold"
                   >
                     View card
                   </Link>
@@ -205,11 +205,11 @@ export function CustomerList({
             </div>
 
             {row.reward.state === "ready" ? (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-merkur-sun/20 p-3">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-accent/20 p-3">
                 <p className="text-sm font-semibold">
                   Reward waiting: {row.reward.rewardLabel}
                   {row.reward.lapsesOn ? (
-                    <span className="font-normal text-merkur-deep/70">
+                    <span className="font-normal text-brand-ink/70">
                       {" "}
                       · lapses {row.reward.lapsesOn}
                     </span>
@@ -220,7 +220,7 @@ export function CustomerList({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="rounded-xl bg-merkur-sun px-4 py-2.5 text-sm font-bold text-merkur-ink disabled:opacity-60"
+                    className="rounded-xl bg-brand-accent px-4 py-2.5 text-sm font-bold text-brand-on-accent disabled:opacity-60"
                   >
                     {busy ? "Giving…" : `Give ${row.reward.rewardLabel}`}
                   </button>
@@ -229,7 +229,7 @@ export function CustomerList({
             ) : null}
 
             {row.reward.state === "lapsed" ? (
-              <p className="mt-3 rounded-xl bg-merkur-deep/5 p-3 text-sm text-merkur-deep/70">
+              <p className="mt-3 rounded-xl bg-brand-ink/5 p-3 text-sm text-brand-ink/70">
                 {row.reward.rewardLabel} lapsed before it was collected.
               </p>
             ) : null}

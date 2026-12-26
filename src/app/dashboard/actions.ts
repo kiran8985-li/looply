@@ -11,6 +11,7 @@ import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { approveVisit, rejectVisit, scanAndApprove, voidStamp } from "@/domain/services/decide-visit";
 import { campaignChanges, checkCampaignEdit } from "@/domain/services/edit-campaign";
+import { checkNewCampaign } from "@/domain/services/next-campaign";
 import { sectorAllowsRewards } from "@/domain/services/redeem-reward";
 import { registerCustomer } from "@/domain/services/register-customer";
 import { scopeOf, type StaffMember } from "@/ports/auth";
@@ -311,5 +312,76 @@ export async function registerCustomerAction(
       name: parsed.data.fullName.trim().replace(/\s+/g, " "),
       existing: outcome.existing,
     },
+  };
+}
+
+
+/**
+ * Starting the next card.
+ *
+ * Until this existed, a venue's card had an end date and no successor: when it finished, every
+ * customer saw "this card has finished" for ever and nobody could run another.
+ */
+export type NewCampaignState = { ok: boolean; message: string; field?: string } | null;
+
+export async function startNextCampaignAction(
+  _prev: NewCampaignState,
+  form: FormData,
+): Promise<NewCampaignState> {
+  const { auth, campaigns, tenants, auditLog, clock } = getContainer();
+  const staff = await auth.currentStaff();
+  if (!staff) redirect("/sign-in");
+  if (staff.role !== "manager") {
+    return { ok: false, message: "Only a manager can start a new card." };
+  }
+  const scope = scopeOf(staff);
+
+  const parsed = z
+    .object({
+      name: z.string().max(200).default(""),
+      startsAt: z.string().max(40).default(""),
+      endsAt: z.string().max(40).default(""),
+      stampCount: z.coerce.number().int().default(6),
+      rewardLabel: z.string().max(200).default(""),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, message: "Check the form and try again." };
+
+  const [existing, branding] = await Promise.all([
+    campaigns.allForVenue(scope, staff.venueId),
+    tenants.branding(scope, staff.venueId),
+  ]);
+  if (!branding) return { ok: false, message: "That venue is no longer here." };
+
+  const checked = checkNewCampaign(parsed.data, {
+    existing,
+    now: clock.now(),
+    // Read from the database, never the form: whether a reward may exist at all is not a
+    // decision the browser gets to make.
+    sectorAllowsRewards: sectorAllowsRewards(branding.sector),
+  });
+  if (!checked.ok) return { ok: false, field: checked.field, message: checked.message };
+
+  const created = await campaigns.createForVenue(scope, staff.venueId, checked.value);
+  if (!created.ok) return { ok: false, message: "That venue is no longer here." };
+
+  await auditLog.record({
+    staffId: staff.id,
+    action: "campaign.start",
+    targetType: "venue",
+    targetId: staff.venueId,
+    details: {
+      name: checked.value.name,
+      stampCount: checked.value.stampCount,
+      startsAt: checked.value.startsAt.toISOString(),
+      endsAt: checked.value.endsAt.toISOString(),
+    },
+    at: clock.now(),
+  });
+
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: `“${checked.value.name}” is set up. Edit its stamp labels below once it starts.`,
   };
 }

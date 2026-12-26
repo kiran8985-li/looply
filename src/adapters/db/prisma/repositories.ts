@@ -3,8 +3,9 @@
  * means rewriting this file and nothing above it (CLAUDE.md section 4).
  */
 
-import type { CardStatus, CalendarDate, Visit } from "@/domain/types";
+import type { Campaign, CardStatus, CalendarDate, Visit } from "@/domain/types";
 import { ERASED_NAME } from "@/domain/erasure";
+import { pickCurrentCampaign } from "@/domain/services/next-campaign";
 import { walletRevokeKey } from "@/domain/outbox";
 import { WALLET_REVOKE } from "@/domain/services/wallet-push";
 import { publicCardCode } from "@/domain/registration";
@@ -120,15 +121,61 @@ export class PrismaCampaignRepository implements CampaignRepository {
   async currentForVenue(slug: string) {
     const venue = await prisma.venue.findUnique({
       where: { slug },
-      include: { organisation: true, campaigns: { orderBy: { startsAt: "desc" }, take: 1 } },
+      // Every campaign, not the newest: "current" is the one running NOW, and picking by start
+      // date alone let a campaign scheduled for next month take over the counter today.
+      include: { organisation: true, campaigns: { orderBy: { startsAt: "desc" } } },
     });
-    const campaign = venue?.campaigns[0];
-    if (!venue || !campaign) return null;
+    if (!venue) return null;
+    const campaign = pickCurrentCampaign(venue.campaigns.map(toCampaign), new Date());
+    if (!campaign) return null;
     return {
       organisation: toOrganisation(venue.organisation),
       venue: toVenue(venue),
-      campaign: toCampaign(campaign),
+      campaign,
     };
+  }
+
+  /** Every campaign this venue has run, newest first. For the screen that starts the next one. */
+  async allForVenue(scope: TenantScope, venueId: string): Promise<Campaign[]> {
+    const rows = await prisma.campaign.findMany({
+      where: { venueId, venue: { organisationId: scope.organisationId } },
+      orderBy: { startsAt: "desc" },
+    });
+    return rows.map(toCampaign);
+  }
+
+  async createForVenue(
+    scope: TenantScope,
+    venueId: string,
+    input: {
+      name: string;
+      startsAt: Date;
+      endsAt: Date;
+      stampCount: number;
+      rewardLabel: string | null;
+    },
+  ): Promise<{ ok: boolean }> {
+    // The venue is looked up inside the caller's scope first, so a venue id from another
+    // tenant creates nothing rather than being trusted because a session came with it.
+    const venue = await prisma.venue.findFirst({
+      where: { id: venueId, organisationId: scope.organisationId },
+      select: { id: true },
+    });
+    if (!venue) return { ok: false };
+
+    await prisma.campaign.create({
+      data: {
+        venueId: venue.id,
+        name: input.name,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        stampCount: input.stampCount,
+        // Plain numbered labels to begin with; the Campaign screen edits them afterwards.
+        stampLabels: Array.from({ length: input.stampCount }, (_, i) => `Stamp ${i + 1}`),
+        rewardLabel: input.rewardLabel,
+      },
+    });
+    return { ok: true };
   }
 
   async highestStampsHeld(scope: TenantScope, campaignId: string): Promise<number> {

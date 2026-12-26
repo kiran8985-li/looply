@@ -3,7 +3,9 @@ import { getContainer } from "@/config/container";
 import { scopeOf } from "@/ports/auth";
 import { stampLabelsFor } from "@/domain/campaign";
 import { sectorAllowsRewards } from "@/domain/services/redeem-reward";
+import { formatLocal } from "@/domain/calendar";
 import { CampaignForm } from "./CampaignForm";
+import { NextCampaign } from "./NextCampaign";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +48,18 @@ export default async function CampaignPage() {
         }}
         highestStampsHeld={highestStampsHeld}
         rewardsAllowed={sectorAllowsRewards(found.organisation.sector)}
+      />
+
+      <NextCampaign
+        rewardsAllowed={sectorAllowsRewards(found.organisation.sector)}
+        // The day after this one ends: the obvious answer, already filled in.
+        suggestedStart={new Date(found.campaign.endsAt.getTime() + 86_400_000)
+          .toISOString()
+          .slice(0, 16)}
+        current={{
+          name: found.campaign.name,
+          endsAt: formatLocal(found.campaign.endsAt, found.venue.timeZone),
+        }}
       />
     </div>
   );

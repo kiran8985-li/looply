@@ -96,6 +96,20 @@ export interface CampaignRepository {
    * the sign on the door. It returns no customer data.
    */
   currentForVenue(slug: string): Promise<{ organisation: Organisation; venue: Venue; campaign: Campaign } | null>;
+  /** Every campaign a venue has run, newest first. Scoped. */
+  allForVenue(scope: TenantScope, venueId: string): Promise<Campaign[]>;
+  /** Start the next card. Answers ok:false when the venue is not the caller's. */
+  createForVenue(
+    scope: TenantScope,
+    venueId: string,
+    input: {
+      name: string;
+      startsAt: Date;
+      endsAt: Date;
+      stampCount: number;
+      rewardLabel: string | null;
+    },
+  ): Promise<{ ok: boolean }>;
 }
 
 export interface CardRepository {

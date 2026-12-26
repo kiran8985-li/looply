@@ -15,6 +15,15 @@ export type AccountOutcome =
   | { ok: true; authUserId: string }
   | { ok: false; message: string };
 
+export type SetupLinkOutcome =
+  | {
+      ok: true;
+      authUserId: string;
+      /** One-time, and it expires. Shown on screen and never written to a log or an audit row. */
+      link: string;
+    }
+  | { ok: false; message: string };
+
 export interface StaffAccounts {
   readonly kind: "supabase" | "unavailable";
   /** False until the provider's keys are present. Callers then fall back or refuse. */
@@ -27,16 +36,30 @@ export interface StaffAccounts {
   create(input: { email: string; password: string }): Promise<AccountOutcome>;
 
   /**
-   * Make an account with NO password and email them a link to choose one.
+   * Make an account with NO password and hand back a one-time link for choosing one.
    *
-   * Used when a manager adds a member of staff. The manager never sets a password on someone
-   * else's behalf: a password a second person has seen is not a password, and "I set it to
-   * Venue2026" is how a whole team ends up sharing one.
+   * The link is RETURNED rather than emailed, and that is the point. Supabase's built-in mail
+   * sends two messages an hour and only to addresses on the project's own team, so an emailed
+   * invite fails outright for a real member of staff until somebody sets up an SMTP provider.
+   * It also suits the situation: the person being added is standing at the counter next to the
+   * manager, so the link goes on the screen and they scan it.
+   *
+   * `type` is "invite" for somebody new and "recovery" for somebody who has forgotten their
+   * password. Either way the manager never sets a password on another person's behalf: a
+   * password a second person has seen is not a password, and "I set it to Venue2026" is how a
+   * whole team ends up sharing one.
    */
-  invite(input: { email: string; redirectTo: string }): Promise<AccountOutcome>;
+  createSetupLink(input: {
+    email: string;
+    type: "invite" | "recovery";
+    redirectTo: string;
+  }): Promise<SetupLinkOutcome>;
 
   /**
-   * Email a link to set a new password.
+   * Email a link to set a new password, for somebody who is not standing in the venue.
+   *
+   * Needs an SMTP provider to reach anybody real; without one Supabase refuses every address
+   * outside the project's team. A manager can always hand over a link instead.
    *
    * Returns nothing, deliberately. Whether an email has an account is not something an
    * unauthenticated caller may learn, so the screen says the same thing either way.

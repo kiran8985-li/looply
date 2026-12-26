@@ -18,7 +18,69 @@ import {
 } from "@/domain/services/manage-staff";
 import { scopeOf, type StaffMember } from "@/ports/auth";
 
-export type StaffActionState = { ok: boolean; message: string; field?: string } | null;
+export type StaffActionState = {
+  ok: boolean;
+  message: string;
+  field?: string;
+  /**
+   * A one-time link for choosing a password, to be shown on screen and handed over in person.
+   *
+   * It is a credential for the length of its life, so it is never put in the audit log, never
+   * logged, and never revalidated back onto the page: it exists in this one reply and then the
+   * manager dismisses it.
+   */
+  setupLink?: string;
+  setupFor?: string;
+} | null;
+
+/**
+ * Give somebody a fresh link to set a password, for a manager standing with a member of staff
+ * who has forgotten theirs. Manager-only, like everything else on this screen.
+ */
+export async function newPasswordLinkAction(
+  _prev: StaffActionState,
+  form: FormData,
+): Promise<StaffActionState> {
+  const acting = await requireManager();
+  const { staff: staffRepo, accounts, auditLog, clock } = getContainer();
+  const scope = scopeOf(acting);
+
+  const parsed = z.object({ staffId: z.string().uuid() }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ok: false, message: "That person is no longer on screen." };
+
+  if (!accounts.isEnabled()) {
+    return { ok: false, message: "This deployment does not use passwords." };
+  }
+
+  const everyone = await staffRepo.list(scope);
+  const person = everyone.find((who) => who.id === parsed.data.staffId);
+  // Scoped: the list is this tenant's, so an id from anywhere else simply is not in it.
+  if (!person?.email) return { ok: false, message: "That person has no email on their account." };
+
+  const made = await accounts.createSetupLink({
+    email: person.email,
+    type: "recovery",
+    redirectTo: new URL("/auth/callback?next=/set-password", env().APP_BASE_URL).toString(),
+  });
+  if (!made.ok) return { ok: false, message: made.message };
+
+  await auditLog.record({
+    staffId: acting.id,
+    action: "staff.password_link",
+    targetType: "staff",
+    targetId: person.id,
+    // That a link was made, for whom, by whom. Never the link itself.
+    details: {},
+    at: clock.now(),
+  });
+
+  return {
+    ok: true,
+    message: `A new password link for ${person.name}. It can only be used once.`,
+    setupLink: made.link,
+    setupFor: person.name,
+  };
+}
 
 async function requireManager(): Promise<StaffMember> {
   const staff = await getContainer().auth.currentStaff();
@@ -43,6 +105,7 @@ export async function staffAction(
   const intent = form.get("intent");
   if (intent === "remove") return removeStaffAction(prev, form);
   if (intent === "role") return setRoleAction(prev, form);
+  if (intent === "password-link") return newPasswordLinkAction(prev, form);
   return addStaffAction(prev, form);
 }
 
@@ -76,17 +139,20 @@ export async function addStaffAction(
     };
   }
 
-  // Invited, not issued a password. A manager setting someone else's password means a password
-  // two people know, and in practice one password the whole team shares.
+  // A link to hand over, not a password to issue. A manager setting someone else's password
+  // means a password two people know, and in practice one the whole team shares.
   const { accounts } = getContainer();
   let authUserId = `staff-${randomUUID()}`;
+  let setupLink: string | undefined;
   if (accounts.isEnabled()) {
-    const invited = await accounts.invite({
+    const invited = await accounts.createSetupLink({
       email: checked.email,
+      type: "invite",
       redirectTo: new URL("/auth/callback?next=/set-password", env().APP_BASE_URL).toString(),
     });
     if (!invited.ok) return { ok: false, field: "email", message: invited.message };
     authUserId = invited.authUserId;
+    setupLink = invited.link;
   }
 
   let added;
@@ -113,9 +179,12 @@ export async function addStaffAction(
   revalidatePath("/dashboard/staff");
   return {
     ok: true,
-    message: accounts.isEnabled()
-      ? `${added.name} has been emailed a link to choose a password.`
+    message: setupLink
+      ? `${added.name} is added. Let them scan this to choose a password.`
       : `${added.name} can now sign in.`,
+    // Never written to the audit log, and gone from the screen as soon as it is dismissed.
+    setupLink,
+    setupFor: added.name,
   };
 }
 

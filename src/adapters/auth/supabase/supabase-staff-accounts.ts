@@ -17,7 +17,7 @@ import { cookies } from "next/headers";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "@/config/env";
-import type { AccountOutcome, StaffAccounts } from "@/ports/staff-accounts";
+import type { AccountOutcome, SetupLinkOutcome, StaffAccounts } from "@/ports/staff-accounts";
 
 export type AdminClientFactory = () => SupabaseClient;
 export type RequestClientFactory = () => Promise<SupabaseClient>;
@@ -52,14 +52,25 @@ export class SupabaseStaffAccounts implements StaffAccounts {
     }
   }
 
-  async invite(input: { email: string; redirectTo: string }): Promise<AccountOutcome> {
+  async createSetupLink(input: {
+    email: string;
+    type: "invite" | "recovery";
+    redirectTo: string;
+  }): Promise<SetupLinkOutcome> {
     if (!this.isEnabled()) return { ok: false, message: "Password sign-in is not switched on." };
     try {
-      const { data, error } = await this.admin().auth.admin.inviteUserByEmail(input.email, {
-        redirectTo: input.redirectTo,
+      // generateLink makes the account (for an invite) and hands the link back instead of
+      // posting it. Supabase's own mail would refuse a real staff address anyway, and the
+      // person is at the counter, so the link goes on the screen.
+      const { data, error } = await this.admin().auth.admin.generateLink({
+        type: input.type,
+        email: input.email,
+        options: { redirectTo: input.redirectTo },
       });
-      if (error || !data.user) return { ok: false, message: readable(error?.message) };
-      return { ok: true, authUserId: data.user.id };
+      const link = data?.properties?.action_link;
+      const userId = data?.user?.id;
+      if (error || !link || !userId) return { ok: false, message: readable(error?.message) };
+      return { ok: true, authUserId: userId, link };
     } catch (error) {
       return { ok: false, message: readable(asMessage(error)) };
     }
@@ -120,6 +131,11 @@ function readable(message: string | undefined): string {
   }
   if (text.includes("invalid") && text.includes("email")) {
     return "That does not look like an email address.";
+  }
+  if (text.includes("not authorized") || text.includes("not_authorized")) {
+    // Supabase's built-in mail only reaches the project's own team. Said in terms of what to
+    // do about it, because "Email address not authorized" tells a manager nothing.
+    return "Supabase will not email that address yet. Hand over the setup link instead, or add an SMTP provider.";
   }
   return "That could not be done just now. Please try again.";
 }

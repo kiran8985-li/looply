@@ -14,8 +14,12 @@ export function ForgotPasswordForm() {
   if (state?.sent) {
     return (
       <p role="status" className="mt-5 rounded-xl bg-white p-4 text-sm shadow-sm">
-        If that email has an account here, a link to set a new password is on its way. It is good
-        for one hour.
+        If that email has an account here, a link to set a new password is on its way.
+        <br />
+        <span className="mt-2 block text-merkur-deep/70">
+          Nothing arriving? A manager can make you one on the Staff screen and show it to you —
+          that works even when this venue has no email set up.
+        </span>
       </p>
     );
   }

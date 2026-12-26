@@ -14,7 +14,13 @@ function admin(over: Record<string, unknown> = {}) {
     auth: {
       admin: {
         createUser: vi.fn(async () => ({ data: { user: { id: "auth-1" } }, error: null })),
-        inviteUserByEmail: vi.fn(async () => ({ data: { user: { id: "auth-2" } }, error: null })),
+        generateLink: vi.fn(async () => ({
+          data: {
+            user: { id: "auth-2" },
+            properties: { action_link: "https://looply.example/auth/v1/verify?token=abc" },
+          },
+          error: null,
+        })),
         deleteUser: vi.fn(async () => ({ data: {}, error: null })),
         ...over,
       },
@@ -98,25 +104,76 @@ describe("create", () => {
   });
 });
 
-describe("invite", () => {
-  it("sends an invite and never a password", async () => {
+describe("createSetupLink", () => {
+  it("hands the link back rather than emailing it", async () => {
+    // Supabase's built-in mail sends two an hour and only to the project's own team, so an
+    // emailed invite never reaches a real member of staff. The link goes on the screen.
     const a = admin();
-    const result = await accounts(a).invite({
+    const result = await accounts(a).createSetupLink({
       email: "robin@venue.example",
+      type: "invite",
       redirectTo: "https://looply.example/auth/callback?next=/set-password",
     });
-    expect(result).toEqual({ ok: true, authUserId: "auth-2" });
-    const call = a.auth.admin.inviteUserByEmail.mock.calls[0] as unknown as [
-      string,
-      { redirectTo: string },
-    ];
-    const [email, options] = call;
-    expect(email).toBe("robin@venue.example");
-    expect(options).toMatchObject({ redirectTo: expect.stringContaining("/auth/callback") });
-    // A manager never sets another person's password: no argument carries one. (The redirect
-    // legitimately ends in /set-password, which is where the invited person goes to choose it.)
-    expect(options).not.toHaveProperty("password");
-    expect(Object.keys(options ?? {})).toEqual(["redirectTo"]);
+    expect(result).toMatchObject({
+      ok: true,
+      authUserId: "auth-2",
+      link: "https://looply.example/auth/v1/verify?token=abc",
+    });
+    expect(a.auth.admin.generateLink).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "invite", email: "robin@venue.example" }),
+    );
+  });
+
+  it("never carries a password, whoever is asking", async () => {
+    const a = admin();
+    await accounts(a).createSetupLink({
+      email: "robin@venue.example",
+      type: "invite",
+      redirectTo: "https://looply.example/auth/callback",
+    });
+    const first = (a.auth.admin.generateLink.mock.calls as unknown as unknown[][])[0]!;
+    expect(first[0]).not.toHaveProperty("password");
+  });
+
+  it("makes a recovery link for someone who has forgotten theirs", async () => {
+    const a = admin();
+    const result = await accounts(a).createSetupLink({
+      email: "robin@venue.example",
+      type: "recovery",
+      redirectTo: "https://looply.example/auth/callback",
+    });
+    expect(result).toMatchObject({ ok: true });
+    expect(a.auth.admin.generateLink).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "recovery" }),
+    );
+  });
+
+  it("refuses when the provider gives back no link", async () => {
+    const a = admin({
+      generateLink: vi.fn(async () => ({ data: { user: { id: "x" }, properties: {} }, error: null })),
+    });
+    const result = await accounts(a).createSetupLink({
+      email: "r@v.example",
+      type: "invite",
+      redirectTo: "https://x.example",
+    });
+    expect(result).toMatchObject({ ok: false });
+  });
+
+  it("explains the team-only mail restriction in terms of what to do", async () => {
+    const a = admin({
+      generateLink: vi.fn(async () => ({
+        data: {},
+        error: { message: "Email address not authorized" },
+      })),
+    });
+    const result = await accounts(a).createSetupLink({
+      email: "r@v.example",
+      type: "invite",
+      redirectTo: "https://x.example",
+    });
+    expect(result).toMatchObject({ ok: false });
+    if (!result.ok) expect(result.message).toMatch(/Hand over the setup link|SMTP/i);
   });
 });
 

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
 import { isSupabaseAuthConfigured } from "@/config/features";
 import { scopeOf } from "@/ports/auth";
+import { isPasswordSignInConfigured } from "@/config/features";
 import { StaffList } from "./StaffList";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +47,7 @@ export default async function StaffPage() {
           venueName: person.venueName,
         }))}
         venues={venues}
+        usesPasswords={isPasswordSignInConfigured()}
       />
     </div>
   );

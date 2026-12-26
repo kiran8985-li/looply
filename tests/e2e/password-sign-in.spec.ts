@@ -45,4 +45,22 @@ test.describe("password sign-in, with no keys configured", () => {
     await page.goto("/auth/callback");
     await expect(page).toHaveURL(/\/sign-in/);
   });
+
+  test("the setup QR endpoint is shut to anyone not signed in", async ({ request }) => {
+    // The link it draws is a credential, so this must never be an open renderer.
+    const response = await request.get(
+      "/api/setup-qr?link=https%3A%2F%2Fexample.invalid%2Fwhatever",
+      { maxRedirects: 0 },
+    );
+    expect(response.status()).toBe(401);
+  });
+
+  test("the staff screen offers no password link when passwords are off", async ({ page }) => {
+    await page.goto("/sign-in");
+    await page.getByRole("textbox", { name: "Email" }).fill("demo.pat@example.invalid");
+    await page.getByRole("button", { name: /^Sign in$/ }).click();
+    await page.waitForURL(/\/dashboard$/);
+    await page.goto("/dashboard/staff");
+    await expect(page.getByRole("button", { name: "Password link" })).toHaveCount(0);
+  });
 });

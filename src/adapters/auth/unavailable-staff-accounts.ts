@@ -5,7 +5,7 @@
  * sign-in, which makes its own ids; nothing here is ever called from that path.
  */
 
-import type { AccountOutcome, StaffAccounts } from "@/ports/staff-accounts";
+import type { AccountOutcome, SetupLinkOutcome, StaffAccounts } from "@/ports/staff-accounts";
 
 const OFF = "Password sign-in is not switched on for this deployment.";
 
@@ -18,7 +18,7 @@ export class UnavailableStaffAccounts implements StaffAccounts {
   async create(): Promise<AccountOutcome> {
     return { ok: false, message: OFF };
   }
-  async invite(): Promise<AccountOutcome> {
+  async createSetupLink(): Promise<SetupLinkOutcome> {
     return { ok: false, message: OFF };
   }
   async sendPasswordReset(): Promise<void> {

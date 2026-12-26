@@ -1,7 +1,53 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { staffAction, type StaffActionState } from "./actions";
+
+/**
+ * A one-time link, on screen for as long as it takes to hand it over.
+ *
+ * Shown as a QR because the person is standing there with their own phone, and that is quicker
+ * and less error-prone than reading a long URL aloud. The link is a credential while it lives,
+ * so it is never put in the audit log and the panel is dismissed as soon as it has been used.
+ */
+function SetupLink({ link, who, message }: { link: string; who: string; message: string }) {
+  const [done, setDone] = useState(false);
+  if (done) return null;
+
+  return (
+    <section
+      role="status"
+      className="mt-4 rounded-xl border-2 border-merkur-amber bg-white p-4 shadow-sm"
+    >
+      <p className="text-sm font-bold">{message}</p>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`/api/setup-qr?link=${encodeURIComponent(link)}`}
+        alt={`QR code of the password link for ${who}`}
+        width={220}
+        height={220}
+        className="mt-3 size-[220px] rounded-xl border border-merkur-deep/10"
+      />
+      <p className="mt-2 text-sm text-merkur-deep/80">
+        Ask {who} to scan this on their own phone and choose a password. It works once, and only
+        for a short while.
+      </p>
+      <details className="mt-2">
+        <summary className="cursor-pointer text-sm font-semibold">
+          They have no phone here
+        </summary>
+        <p className="mt-2 text-xs break-all text-merkur-deep/70">{link}</p>
+      </details>
+      <button
+        type="button"
+        onClick={() => setDone(true)}
+        className="mt-3 rounded-xl bg-merkur-deep px-4 py-2.5 text-sm font-bold text-white"
+      >
+        Done, hide it
+      </button>
+    </section>
+  );
+}
 
 type Person = {
   id: string;
@@ -15,10 +61,12 @@ export function StaffList({
   me,
   team,
   venues,
+  usesPasswords,
 }: {
   me: { id: string; name: string };
   team: Person[];
   venues: Array<{ id: string; name: string }>;
+  usesPasswords: boolean;
 }) {
   // One action state for the whole screen: a removed row unmounts, so a message inside it would
   // never be read — and two states meant whichever fired first stayed on screen for ever.
@@ -30,7 +78,11 @@ export function StaffList({
 
   return (
     <>
-      {result ? (
+      {result?.setupLink ? (
+        <SetupLink link={result.setupLink} who={result.setupFor ?? "them"} message={result.message} />
+      ) : null}
+
+      {result && !result.setupLink ? (
         <p
           role="status"
           className={`mt-4 rounded-xl p-3 text-sm font-semibold ${
@@ -82,6 +134,20 @@ export function StaffList({
                     Save
                   </button>
                 </form>
+
+                {usesPasswords && person.email ? (
+                  <form action={change}>
+                    <input type="hidden" name="staffId" value={person.id} />
+                    <input type="hidden" name="intent" value="password-link" />
+                    <button
+                      type="submit"
+                      disabled={changing || adding}
+                      className="rounded-xl border-2 border-merkur-deep/20 px-3 py-2 text-sm font-bold disabled:opacity-60"
+                    >
+                      Password link
+                    </button>
+                  </form>
+                ) : null}
 
                 {person.id === me.id ? null : (
                   <form action={change}>

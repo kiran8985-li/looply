@@ -23,6 +23,15 @@ const schema = z.object({
    */
   CRON_SECRET: z.string().min(16).optional(),
   /**
+   * Who may see the platform overview, which is the only screen that looks across tenants.
+   * Comma-separated email addresses.
+   *
+   * Here rather than in the database on purpose: a tenant's manager can add staff and change
+   * roles, and none of that may ever become a route to another business's data. Granting this
+   * takes a deploy. Empty means nobody, which is the right default.
+   */
+  PLATFORM_ADMIN_EMAILS: z.string().optional(),
+  /**
    * Runs this deployment as a public demo: anyone can sign up and is signed in without a
    * password. For showing the product, never for a venue holding real customers. Off unless
    * set to "true", and the app says so on every screen when it is on.

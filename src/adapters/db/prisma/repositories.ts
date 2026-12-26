@@ -5,6 +5,7 @@
 
 import type { Campaign, CardStatus, CalendarDate, Visit } from "@/domain/types";
 import { ERASED_NAME } from "@/domain/erasure";
+import type { TenantSummary } from "@/domain/platform-admin";
 import { pickCurrentCampaign } from "@/domain/services/next-campaign";
 import { walletRevokeKey } from "@/domain/outbox";
 import { WALLET_REVOKE } from "@/domain/services/wallet-push";
@@ -517,6 +518,96 @@ export class PrismaHealthRepository implements HealthRepository {
 }
 
 export class PrismaTenantStore implements TenantStore {
+  /**
+   * The platform overview. Unscoped by necessity, and narrow by design.
+   *
+   * Every field here is a count or a setting. The query deliberately selects no customer row,
+   * no mobile, no token and no card code: an operator does not need a tenant's customer list
+   * to run the platform, and the tenant's customers never agreed to that.
+   */
+  async summariesAcrossTenants(now: Date): Promise<TenantSummary[]> {
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const organisations = await prisma.organisation.findMany({
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        name: true,
+        sector: true,
+        createdAt: true,
+        _count: { select: { venues: true, staff: true } },
+        venues: {
+          select: {
+            campaigns: {
+              orderBy: { endsAt: "desc" },
+              take: 1,
+              select: { name: true, endsAt: true, _count: { select: { cards: true } } },
+            },
+          },
+        },
+      },
+    });
+
+    // Counted in two grouped queries rather than per tenant in a loop, so the page does not
+    // get slower with every business that signs up.
+    const [cardCounts, stampCounts] = await Promise.all([
+      prisma.card.groupBy({
+        by: ["campaignId"],
+        _count: { _all: true },
+      }),
+      prisma.stampLedgerEntry.groupBy({
+        by: ["cardId"],
+        where: { kind: "stamp", at: { gte: thirtyDaysAgo } },
+        _count: { _all: true },
+      }),
+    ]);
+
+    // Which campaign and card belongs to which tenant, in one pass each.
+    const [campaignOwner, cardOwner] = await Promise.all([
+      prisma.campaign.findMany({ select: { id: true, venue: { select: { organisationId: true } } } }),
+      prisma.card.findMany({
+        select: { id: true, campaign: { select: { venue: { select: { organisationId: true } } } } },
+      }),
+    ]);
+
+    const cardsByOrg = new Map<string, number>();
+    const campaignToOrg = new Map(campaignOwner.map((row) => [row.id, row.venue.organisationId]));
+    for (const row of cardCounts) {
+      const org = campaignToOrg.get(row.campaignId);
+      if (org) cardsByOrg.set(org, (cardsByOrg.get(org) ?? 0) + row._count._all);
+    }
+
+    const stampsByOrg = new Map<string, number>();
+    const cardToOrg = new Map(
+      cardOwner.map((row) => [row.id, row.campaign.venue.organisationId]),
+    );
+    for (const row of stampCounts) {
+      const org = cardToOrg.get(row.cardId);
+      if (org) stampsByOrg.set(org, (stampsByOrg.get(org) ?? 0) + row._count._all);
+    }
+
+    return organisations.map((organisation) => {
+      // The campaign that runs latest, across all of this tenant's venues: what the overview
+      // means by "their card".
+      const latest = organisation.venues
+        .flatMap((venue) => venue.campaigns)
+        .sort((a, b) => b.endsAt.getTime() - a.endsAt.getTime())[0];
+
+      return {
+        organisationId: organisation.id,
+        organisationName: organisation.name,
+        sector: organisation.sector,
+        createdAt: organisation.createdAt,
+        venues: organisation._count.venues,
+        staff: organisation._count.staff,
+        cards: cardsByOrg.get(organisation.id) ?? 0,
+        recentStamps: stampsByOrg.get(organisation.id) ?? 0,
+        campaignEndsAt: latest?.endsAt ?? null,
+        campaignName: latest?.name ?? null,
+      };
+    });
+  }
+
   async branding(scope: TenantScope, venueId: string): Promise<TenantBranding | null> {
     const [row, venue] = await Promise.all([
       prisma.organisation.findUnique({

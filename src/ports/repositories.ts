@@ -3,6 +3,7 @@
  * implementation in src/adapters/db/prisma can be swapped without touching anything else.
  */
 
+import type { TenantSummary } from "@/domain/platform-admin";
 import type {
   Campaign,
   CalendarDate,
@@ -297,6 +298,18 @@ export interface HealthRepository {
 }
 
 export interface TenantStore {
+  /**
+   * Every tenant, in aggregate, for the platform overview.
+   *
+   * The ONLY unscoped read of tenant data in the product, and the exception is deliberate: an
+   * operator cannot run a platform without knowing which businesses are on it. What it returns
+   * is counts and configuration — never a customer's name, never a mobile number, never a card
+   * token. The operator of a platform does not need to read a café's customer list to run the
+   * platform, and a tenant handing over its customers' details did not agree to that.
+   *
+   * Any new caller of this needs the same justification, written down.
+   */
+  summariesAcrossTenants(now: Date): Promise<TenantSummary[]>;
   /** Slugs already in use, so a new one can step around them. */
   takenOrganisationSlugs(): Promise<string[]>;
   takenVenueSlugs(): Promise<string[]>;

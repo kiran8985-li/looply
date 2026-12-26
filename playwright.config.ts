@@ -25,7 +25,14 @@ export default defineConfig({
     // Three browser projects register many demo customers from one address; the real limit is
     // exercised by its own unit tests, not by throttling the journeys.
     command: "pnpm dev --port 3000",
-    env: { JOIN_RATE_LIMIT_PER_10_MIN: "100000", PLAYWRIGHT: "1" },
+    env: {
+      JOIN_RATE_LIMIT_PER_10_MIN: "100000",
+      PLAYWRIGHT: "1",
+      // One seeded account is a platform admin, so the overview can be tested for what it
+      // SHOWS as well as for who it turns away. A screen only ever tested for refusal might
+      // not work at all.
+      PLATFORM_ADMIN_EMAILS: "demo.morgan@example.invalid",
+    },
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

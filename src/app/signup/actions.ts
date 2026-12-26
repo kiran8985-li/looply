@@ -12,7 +12,7 @@ import { getContainer } from "@/config/container";
 import { isSelfServeSignUpOpen } from "@/config/features";
 import { checkPassword, checkPasswordsMatch } from "@/domain/passwords";
 import { checkSignUp, nextFreeSlug } from "@/domain/services/create-tenant";
-import { rateLimit } from "@/lib/rate-limit";
+import { limitKey } from "@/domain/rate-limit";
 
 export type SignUpState = { ok: boolean; message: string; field?: string } | null;
 
@@ -20,7 +20,7 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
   if (!isSelfServeSignUpOpen()) {
     return { ok: false, message: "Sign-up is not open on this deployment." };
   }
-  if (!rateLimit("signup", 20, 60 * 60 * 1000).allowed) {
+  if (!(await getContainer().rateLimiter.check(limitKey("signup"), 20, 60 * 60 * 1000)).allowed) {
     return { ok: false, message: "Too many sign-ups just now. Please try again shortly." };
   }
 

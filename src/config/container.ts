@@ -24,11 +24,19 @@ import { isGoogleWalletEnabled } from "./features";
 import { newCardToken } from "@/lib/tokens";
 import { DevStaffAuth } from "@/adapters/auth/dev/dev-staff-auth";
 import { SupabaseStaffAuth } from "@/adapters/auth/supabase/supabase-staff-auth";
+import { MemoryRateLimiter } from "@/adapters/rate-limit/memory-rate-limiter";
+import { PrismaRateLimiter } from "@/adapters/rate-limit/prisma-rate-limiter";
 import { SupabaseStaffAccounts } from "@/adapters/auth/supabase/supabase-staff-accounts";
 import { UnavailableStaffAccounts } from "@/adapters/auth/unavailable-staff-accounts";
 import { UnavailableStaffAuth } from "@/adapters/auth/unavailable-staff-auth";
-import { isDemoMode, isPasswordSignInConfigured, isSupabaseAuthConfigured } from "./features";
+import {
+  isDatabaseConfigured,
+  isDemoMode,
+  isPasswordSignInConfigured,
+  isSupabaseAuthConfigured,
+} from "./features";
 import type { StaffAuth } from "@/ports/auth";
+import type { RateLimiter } from "@/ports/rate-limiter";
 import type { StaffAccounts } from "@/ports/staff-accounts";
 import type {
   AuditLogRepository,
@@ -61,6 +69,7 @@ export type Container = {
   accounts: StaffAccounts;
   wallets: WalletProvider[];
   outbox: OutboxRepository;
+  rateLimiter: RateLimiter;
   clock: Clock;
   newToken: () => string;
 };
@@ -104,6 +113,9 @@ export function getContainer(): Container {
       isGoogleWalletEnabled() ? new GoogleWalletProvider() : new DisabledWalletProvider("google"),
     ],
     outbox: new PrismaOutboxRepository(),
+    // Shared counting wherever there is a database to share. The in-memory one counts per
+    // process, which on a serverless host means it barely counts at all.
+    rateLimiter: isDatabaseConfigured() ? new PrismaRateLimiter() : new MemoryRateLimiter(),
     clock: systemClock,
     newToken: newCardToken,
   };

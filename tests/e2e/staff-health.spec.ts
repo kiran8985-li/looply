@@ -121,8 +121,13 @@ test.describe("system check", () => {
     await page.goto("/dashboard/health");
 
     await expect(page.getByRole("heading", { name: /System check/i })).toBeVisible();
-    await expect(page.getByText("Database")).toBeVisible();
-    await expect(page.getByText("Google Wallet")).toBeVisible();
+    // Exact: these are row labels, and the explanations underneath mention the same words.
+    await expect(page.getByText("Database", { exact: true })).toBeVisible();
+    await expect(page.getByText("Google Wallet", { exact: true })).toBeVisible();
+    await expect(page.getByText("Rate limits", { exact: true })).toBeVisible();
+    // Shared counting, because this deployment has a database. The alternative wording is the
+    // one that matters, so it is named here: it means the limit barely holds.
+    await expect(page.getByText(/every instance shares one window/i)).toBeVisible();
 
     // The whole point: safe to screenshot. Nothing that looks like a credential.
     const body = await page.locator("main").innerText();

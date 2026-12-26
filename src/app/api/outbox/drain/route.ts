@@ -42,7 +42,10 @@ async function drain(request: NextRequest) {
     200,
   );
   const counts = await c.outbox.counts(c.clock.now());
-  return NextResponse.json({ ...result, waiting: counts });
+  // Housekeeping on the same schedule: expired rate-limit windows are dead weight, and
+  // nothing else would ever remove them.
+  const sweptRateLimits = await c.rateLimiter.sweep();
+  return NextResponse.json({ ...result, waiting: counts, sweptRateLimits });
 }
 
 /** Vercel's scheduler calls with GET, sending CRON_SECRET as a bearer token. */

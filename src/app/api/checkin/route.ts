@@ -8,7 +8,7 @@ import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { campaignPhase } from "@/domain/campaign";
 import { evaluateApproval } from "@/domain/stamp-rules";
-import { rateLimit } from "@/lib/rate-limit";
+import { limitKey } from "@/domain/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -38,7 +38,12 @@ export async function GET(request: NextRequest) {
   }
 
   // Limit per card, so holding a phone against the tag cannot fill the dashboard with requests.
-  if (!rateLimit(`checkin:${view.card.id}`, 5, 5 * 60 * 1000).allowed) {
+  const limited = await getContainer().rateLimiter.check(
+    limitKey("checkin", view.card.id),
+    5,
+    5 * 60 * 1000,
+  );
+  if (!limited.allowed) {
     return checkIn("Your check-in is already with staff. Please show this screen at the counter.");
   }
 

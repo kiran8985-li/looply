@@ -10,7 +10,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { isGoogleWalletEnabled } from "@/config/features";
-import { rateLimit } from "@/lib/rate-limit";
+import { limitKey } from "@/domain/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -31,7 +31,12 @@ export async function GET(request: NextRequest) {
   if (!view) return NextResponse.json({ error: "Unknown card." }, { status: 404 });
 
   // Creating the pass calls Google, so do not let a held-down button hammer it.
-  if (!rateLimit(`wallet:google:${view.card.id}`, 10, 60 * 1000).allowed) {
+  const limited = await getContainer().rateLimiter.check(
+    limitKey("wallet.google", view.card.id),
+    10,
+    60 * 1000,
+  );
+  if (!limited.allowed) {
     return NextResponse.redirect(new URL(`/card/${token.data}`, request.nextUrl.origin), {
       status: 303,
     });

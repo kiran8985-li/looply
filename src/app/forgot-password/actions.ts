@@ -12,7 +12,7 @@
 import { z } from "zod";
 import { getContainer } from "@/config/container";
 import { env } from "@/config/env";
-import { rateLimit } from "@/lib/rate-limit";
+import { limitKey } from "@/domain/rate-limit";
 
 export type ResetState = { sent: boolean; message?: string } | null;
 
@@ -31,7 +31,12 @@ export async function requestPasswordResetAction(
 
   // Sending is capped, because the mailbox belongs to someone who did not ask for twenty of
   // these. The caller cannot tell the cap apart from a successful send.
-  if (!rateLimit(`reset:${email}`, 3, 15 * 60 * 1000).allowed) return { sent: true };
+  const limited = await getContainer().rateLimiter.check(
+    limitKey("reset", email),
+    3,
+    15 * 60 * 1000,
+  );
+  if (!limited.allowed) return { sent: true };
 
   await getContainer().accounts.sendPasswordReset({
     email,

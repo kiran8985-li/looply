@@ -14,6 +14,8 @@ for (const file of [".env.local", ".env"]) {
 
 async function main() {
   const c = getContainer();
+  const swept = await c.rateLimiter.sweep();
+  if (swept > 0) console.log(`Swept ${swept} expired rate-limit window(s).`);
   const result = await drainOutbox(
     { cards: c.cards, wallets: c.wallets, outbox: c.outbox, clock: c.clock },
     200,

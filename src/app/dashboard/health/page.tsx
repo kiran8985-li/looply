@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getContainer } from "@/config/container";
 import { env } from "@/config/env";
 import {
+  isDatabaseConfigured,
   isDemoMode,
   isPasswordSignInConfigured,
   isGoogleWalletEnabled,
@@ -72,6 +73,15 @@ export default async function HealthPage() {
             : process.env.NODE_ENV === "production"
               ? "No Supabase keys, so nobody can sign in on this deployment."
               : "Development sign-in: an email signs you in, with no password.",
+    },
+    {
+      label: "Rate limits",
+      // Shared counting needs a database. Without one the app falls back to counting inside
+      // each instance, which on a host that runs many of them barely counts at all.
+      state: isDatabaseConfigured() ? "ok" : "off",
+      detail: isDatabaseConfigured()
+        ? "Counted in the database, so every instance shares one window."
+        : "Counted in memory only. Each instance limits separately, so a burst spread across them gets through.",
     },
     {
       label: "Google Wallet",

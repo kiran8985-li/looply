@@ -359,6 +359,24 @@ model OutboxEvent {
   @@map("outbox_events")
 }
 
+/// One rate-limit window, shared by every instance of the app.
+///
+/// In the database rather than in memory because a serverless host runs many instances of the
+/// same code: counts held in a process mean each instance limits separately, and a burst spread
+/// across them passes every one. There is no read-then-write here either — the count moves with
+/// a single statement, because two steps race and the race is the attack.
+model RateLimitWindow {
+  /// What is being limited, e.g. "join:main-street:203.0.113.7". Never a token or a mobile
+  /// number in the clear (CLAUDE.md section 8).
+  key     String   @id
+  count   Int      @default(0)
+  /// When this window ends and counting starts again.
+  resetAt DateTime @map("reset_at") @db.Timestamptz(3)
+
+  @@index([resetAt])
+  @@map("rate_limit_windows")
+}
+
 model AuditLog {
   id         String   @id @default(uuid()) @db.Uuid
   staffId    String?  @map("staff_id") @db.Uuid

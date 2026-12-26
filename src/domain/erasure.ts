@@ -76,12 +76,22 @@ export function erasureWarning(input: {
   cardCode: string;
   stamps: number;
   rewardOwed: boolean;
+  /** How many cards this person holds here. More than one once a venue has run two campaigns. */
+  cardCount?: number;
 }): string[] {
+  const cards = input.cardCount ?? 1;
   const lines = [
     `${input.customerName} (${input.cardCode}) will stop being a person in this system.`,
     "Their name, mobile number and the link to their card are destroyed. This cannot be undone.",
     `The ${input.stamps} ${input.stamps === 1 ? "stamp" : "stamps"} already recorded stay, as an anonymous record. That is what the ledger is for.`,
   ];
+  if (cards > 1) {
+    // Said out loud, because a manager looking at one card would not otherwise know that the
+    // same person's earlier cards go too — and they must, or nothing has really been erased.
+    lines.push(
+      `This covers all ${cards} of their cards here, including earlier ones. Erasing only this card would leave their name and number on the others.`,
+    );
+  }
   if (input.rewardOwed) {
     // Said plainly: a manager who erases someone owed a free coffee should know they just made
     // handing it over impossible, because there is no longer anyone to hand it to.

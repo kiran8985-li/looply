@@ -27,6 +27,7 @@ export type Row = {
   /** Null once erased: the row stays, the number does not. */
   mobile: string | null;
   erasedAt: string | null;
+  cardCount: number;
   stamps: number;
   stampCount: number;
   status: "active" | "completed" | "expired";
@@ -65,6 +66,7 @@ function ErasePanel({
           cardCode: row.cardCode,
           stamps: row.stamps,
           rewardOwed: row.reward.state === "ready",
+          cardCount: row.cardCount,
         }).map((line) => (
           <li key={line}>{line}</li>
         ))}

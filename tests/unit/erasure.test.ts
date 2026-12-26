@@ -52,6 +52,17 @@ describe("erasureWarning", () => {
     expect(erasureWarning({ ...base, rewardOwed: true }).join(" ")).toMatch(/no way to hand it over/);
   });
 
+  it("says when it covers more than one card, and why", () => {
+    const lines = erasureWarning({ ...base, cardCount: 3 });
+    expect(lines.join(" ")).toMatch(/all 3 of their cards/);
+    expect(lines.join(" ")).toMatch(/would leave their name and number/i);
+  });
+
+  it("says nothing about other cards when there is only the one", () => {
+    expect(erasureWarning({ ...base, cardCount: 1 }).join(" ")).not.toMatch(/their cards here/);
+    expect(erasureWarning(base).join(" ")).not.toMatch(/their cards here/);
+  });
+
   it("does not mention a reward when none is owed", () => {
     expect(erasureWarning(base).join(" ")).not.toMatch(/reward/i);
   });

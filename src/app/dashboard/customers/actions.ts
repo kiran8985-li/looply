@@ -85,7 +85,8 @@ export async function eraseCustomerAction(
   const outcome = await c.cards.eraseCustomer(scopeOf(staff), {
     cardId: parsed.data.cardId,
     staffId: staff.id,
-    deadToken: c.newToken(),
+    // A fresh token per card: one person can hold several at a venue, one per campaign.
+    deadToken: () => c.newToken(),
     revokeWallets: c.wallets.filter((w) => w.isEnabled()).map((w) => w.kind),
     at: c.clock.now(),
   });
@@ -106,6 +107,9 @@ export async function eraseCustomerAction(
   revalidatePath("/dashboard");
   return {
     ok: true,
-    message: `${outcome.cardCode} has been erased. The stamps stay as an anonymous record.`,
+    message:
+      outcome.cardsErased > 1
+        ? `${outcome.cardCode} has been erased, along with their ${outcome.cardsErased - 1} earlier card${outcome.cardsErased === 2 ? "" : "s"} here. The stamps stay as an anonymous record.`
+        : `${outcome.cardCode} has been erased. The stamps stay as an anonymous record.`,
   };
 }

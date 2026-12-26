@@ -147,8 +147,13 @@ export interface CardRepository {
 export type EraseCustomerInput = {
   cardId: string;
   staffId: string;
-  /** A fresh token for the card, so the one on the customer's phone stops working. */
-  deadToken: string;
+  /**
+   * A fresh token for each card of theirs, so every link on their phone stops working.
+   *
+   * A function rather than a value because one person can hold several cards at a venue — one
+   * per campaign they joined — and two cards cannot share a token.
+   */
+  deadToken: (cardId: string) => string;
   /**
    * The Wallets switched on right now, each of which may be holding a pass with this person's
    * name on it. A revoke is queued for each INSIDE the erasure's transaction: the Wallet copy
@@ -161,7 +166,7 @@ export type EraseCustomerInput = {
 };
 
 export type EraseCustomerResult =
-  | { ok: true; cardCode: string; devicesRemoved: number }
+  | { ok: true; cardCode: string; cardsErased: number; devicesRemoved: number }
   | {
       ok: false;
       /**
@@ -404,6 +409,11 @@ export type CustomerSummary = {
   mobile: string | null;
   /** Set when this customer asked to be forgotten and was. The card's stamps still stand. */
   erasedAt: Date | null;
+  /**
+   * How many cards this person holds at this tenant, counting earlier campaigns. One until a
+   * venue has run a second card; erasure covers all of them, so the screen has to say so.
+   */
+  cardCount: number;
   stamps: number;
   stampCount: number;
   status: CardStatus;

@@ -100,7 +100,7 @@ describeIf("erasure and tenancy", () => {
     const repo = new PrismaCardRepository();
     const result = await repo.eraseCustomer(
       { organisationId: ours.orgId },
-      { cardId: ours.cardId, staffId: randomUUID(), deadToken: token(), revokeWallets: [], at: new Date() },
+      { cardId: ours.cardId, staffId: randomUUID(), deadToken: () => token(), revokeWallets: [], at: new Date() },
     );
     expect(result).toMatchObject({ ok: false, code: "shared_with_another_tenant" });
   });
@@ -109,7 +109,7 @@ describeIf("erasure and tenancy", () => {
     const repo = new PrismaCardRepository();
     await repo.eraseCustomer(
       { organisationId: ours.orgId },
-      { cardId: ours.cardId, staffId: randomUUID(), deadToken: token(), revokeWallets: [], at: new Date() },
+      { cardId: ours.cardId, staffId: randomUUID(), deadToken: () => token(), revokeWallets: [], at: new Date() },
     );
 
     const customer = await prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
@@ -127,7 +127,7 @@ describeIf("erasure and tenancy", () => {
     const repo = new PrismaCardRepository();
     const result = await repo.eraseCustomer(
       { organisationId: ours.orgId },
-      { cardId: theirs.cardId, staffId: randomUUID(), deadToken: token(), revokeWallets: [], at: new Date() },
+      { cardId: theirs.cardId, staffId: randomUUID(), deadToken: () => token(), revokeWallets: [], at: new Date() },
     );
     expect(result).toMatchObject({ ok: false, code: "not_found" });
   });

@@ -258,8 +258,6 @@ export class PrismaCardRepository implements CardRepository {
     input: EraseCustomerInput,
   ): Promise<EraseCustomerResult> {
     return prisma.$transaction(async (tx) => {
-      // Locked for the length of the transaction, so two managers tapping at once cannot both
-      // believe they were the one who erased.
       const card = await tx.card.findFirst({
         where: { id: input.cardId, ...cardsInTenant(scope) },
         include: { customer: true },
@@ -267,47 +265,73 @@ export class PrismaCardRepository implements CardRepository {
       if (!card) return { ok: false as const, code: "not_found" as const };
       if (card.customer.erasedAt) return { ok: false as const, code: "already_erased" as const };
 
-      // Rule 12, on the one action that cannot be taken back.
-      //
-      // A customer row is per campaign today, so this never fires. But the cards table has a
-      // unique index on (customer, campaign), which exists precisely to allow one customer to
-      // hold cards in several campaigns — and two campaigns can belong to two tenants. The day
-      // some future change starts reusing a customer row, erasing from one tenant's dashboard
-      // would silently destroy another tenant's customer. Refused here rather than relied upon
-      // not to happen.
+      /**
+       * Every row that is THIS PERSON at THIS TENANT, not just the one behind the card that
+       * happened to be on screen.
+       *
+       * Registration matches a returning customer by campaign and mobile, so somebody who
+       * collected on last year's card and again on this one has a separate row for each, and
+       * each holds their name and their number. Erasing one and stopping would leave the venue
+       * holding exactly what it had just been asked to destroy, while telling the manager it
+       * was done.
+       *
+       * The mobile is what identifies them, which is why this reads it before destroying it.
+       * A row already erased has no mobile, so it cannot be caught up in somebody else's
+       * erasure by accident.
+       */
+      const people = card.customer.mobile
+        ? await tx.customer.findMany({
+            where: {
+              mobile: card.customer.mobile,
+              erasedAt: null,
+              cards: { some: cardsInTenant(scope) },
+            },
+            select: { id: true },
+          })
+        : [{ id: card.customerId }];
+
+      const ids = people.map((person) => person.id);
+
+      // Rule 12, on the one action that cannot be taken back. A row whose cards reach outside
+      // this tenant is somebody else's data as well as ours, so nothing is erased at all.
       const elsewhere = await tx.card.count({
-        where: { customerId: card.customerId, id: { not: card.id }, NOT: cardsInTenant(scope) },
+        where: { customerId: { in: ids }, NOT: cardsInTenant(scope) },
       });
       if (elsewhere > 0) return { ok: false as const, code: "shared_with_another_tenant" as const };
 
-      await tx.customer.update({
-        where: { id: card.customerId },
-        data: {
-          fullName: ERASED_NAME,
-          // Null, not blank: there is no number, rather than an empty one. The database
-          // constraint insists on this pairing.
-          mobile: null,
-          erasedAt: input.at,
-        },
+      await tx.customer.updateMany({
+        where: { id: { in: ids } },
+        data: { fullName: ERASED_NAME, mobile: null, erasedAt: input.at },
       });
 
-      // The token is the card's authorisation. Replacing it kills the link on their phone, the
-      // bookmark and any QR code printed for them, which is what being forgotten means here.
-      await tx.card.update({ where: { id: card.id }, data: { token: input.deadToken } });
+      // Every card of theirs, not only the one clicked: each token is a live way back in.
+      const cards = await tx.card.findMany({
+        where: { customerId: { in: ids } },
+        select: { id: true },
+      });
+      for (const owned of cards) {
+        await tx.card.update({
+          where: { id: owned.id },
+          // A fresh token each, never the same one twice: two cards sharing a token could not
+          // both be served, and the unique index would refuse the second anyway.
+          data: { token: input.deadToken(owned.id) },
+        });
+      }
 
-      // Push tokens identify a particular handset. They go with the person.
-      const devices = await tx.appleDevice.deleteMany({ where: { cardId: card.id } });
+      const devices = await tx.appleDevice.deleteMany({
+        where: { cardId: { in: cards.map((owned) => owned.id) } },
+      });
 
       for (const wallet of input.revokeWallets) {
-        // Same transaction as the erasure itself. Enqueued directly rather than through
-        // queueWalletRevoke, because that helper has no transaction to join.
-        await tx.outboxEvent.create({
-          data: {
-            type: WALLET_REVOKE,
-            dedupeKey: walletRevokeKey(card.id, wallet),
-            payload: { cardId: card.id, wallet },
-          },
-        });
+        for (const owned of cards) {
+          await tx.outboxEvent.create({
+            data: {
+              type: WALLET_REVOKE,
+              dedupeKey: walletRevokeKey(owned.id, wallet),
+              payload: { cardId: owned.id, wallet },
+            },
+          });
+        }
       }
 
       await tx.auditLog.create({
@@ -316,14 +340,22 @@ export class PrismaCardRepository implements CardRepository {
           action: "customer_erased",
           targetType: "card",
           targetId: card.publicCode,
-          // The card code and the count, never the name or the number that were just destroyed:
-          // writing them here would be keeping the very thing we were asked to let go of.
-          details: { stamps: card.stamps, devicesRemoved: devices.count },
+          // How much was covered, never the name or number just destroyed.
+          details: {
+            stamps: card.stamps,
+            cardsErased: cards.length,
+            devicesRemoved: devices.count,
+          },
           at: input.at,
         },
       });
 
-      return { ok: true as const, cardCode: card.publicCode, devicesRemoved: devices.count };
+      return {
+        ok: true as const,
+        cardCode: card.publicCode,
+        cardsErased: cards.length,
+        devicesRemoved: devices.count,
+      };
     });
   }
 }
@@ -914,7 +946,13 @@ export class PrismaDashboardRepository implements DashboardRepository {
       orderBy: { updatedAt: "desc" },
       take: limit,
       include: {
-        customer: true,
+        customer: {
+          include: {
+            // Their other cards here. Counted rather than listed: the screen only needs to
+            // say how many erasure would cover.
+            cards: { where: cardsInTenant(scope), select: { id: true } },
+          },
+        },
         campaign: true,
         visits: { orderBy: { requestedAt: "desc" } },
         redemptions: { orderBy: { redeemedAt: "desc" } },
@@ -932,6 +970,7 @@ export class PrismaDashboardRepository implements DashboardRepository {
       customerName: row.customer.fullName,
       mobile: row.customer.mobile,
       erasedAt: row.customer.erasedAt,
+      cardCount: row.customer.cards.length,
       stamps: row.stamps,
       stampCount: row.campaign.stampCount,
       status: row.status,

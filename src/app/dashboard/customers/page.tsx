@@ -46,6 +46,7 @@ export default async function CustomersPage({
       erasedAt: customer.erasedAt
         ? formatLocal(customer.erasedAt, staff.venueTimeZone)
         : null,
+      cardCount: customer.cardCount,
       stamps: customer.stamps,
       stampCount: customer.stampCount,
       status: customer.status,

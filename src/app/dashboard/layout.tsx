@@ -11,6 +11,7 @@ const TABS = [
   { href: "/dashboard/new-customer", label: "New customer", managerOnly: false },
   { href: "/dashboard/customers", label: "Customers", managerOnly: false },
   { href: "/dashboard/activity", label: "Activity", managerOnly: false },
+  { href: "/dashboard/tags", label: "Tags", managerOnly: false },
   { href: "/dashboard/campaign", label: "Campaign", managerOnly: true },
   { href: "/dashboard/settings", label: "Settings", managerOnly: true },
   { href: "/dashboard/export", label: "Export", managerOnly: true },
@@ -26,7 +27,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     // The tenant's colours, set once. Everything below uses brand-ink and brand-accent and
     // never learns whose they are.
     <div className="min-h-dvh bg-paper" style={brandStyle(staff.organisationBrand)}>
-      <header className="bg-brand-ink text-brand-on-ink">
+      <header className="bg-brand-ink text-brand-on-ink print:hidden">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div className="flex items-center gap-3">
             {staff.organisationLogoUri ? (

@@ -139,6 +139,7 @@ function fakeDeps(over: { view?: CardView | null; visitStatus?: "pending" | "app
           reason: null,
         }),
         createPending,
+        lapsedToday: async () => 0,
         pending: async () => [],
         approve,
         reject,

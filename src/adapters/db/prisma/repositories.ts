@@ -804,10 +804,13 @@ export class PrismaVisitRepository implements VisitRepository {
     return row ? toVisit(row) : null;
   }
 
-  async pending(scope: TenantScope, venueSlug: string) {
+  async pending(scope: TenantScope, venueSlug: string, notBefore: Date) {
     const rows = await prisma.visit.findMany({
       where: {
         status: "pending",
+        // The same window the approval rule uses. A tap older than this is not somebody
+        // standing at the counter, and offering it would only produce a refusal.
+        requestedAt: { gte: notBefore },
         card: { campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } } },
       },
       orderBy: { requestedAt: "asc" },
@@ -817,6 +820,20 @@ export class PrismaVisitRepository implements VisitRepository {
       visit: toVisit(row),
       card: toCardView(row.card as unknown as CardRow),
     }));
+  }
+
+  async lapsedToday(
+    scope: TenantScope,
+    venueSlug: string,
+    input: { since: Date; notBefore: Date },
+  ): Promise<number> {
+    return prisma.visit.count({
+      where: {
+        status: "pending",
+        requestedAt: { gte: input.since, lt: input.notBefore },
+        card: { campaign: { venue: { slug: venueSlug, organisationId: scope.organisationId } } },
+      },
+    });
   }
 
   /**

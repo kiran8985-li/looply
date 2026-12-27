@@ -13,6 +13,8 @@ type Item = {
   cardCode: string;
   stamps: number;
   stampCount: number;
+  /** Set when this check-in is about to go stale. Null when there is plenty of time. */
+  lapsing: string | null;
 };
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -88,6 +90,9 @@ function PendingRow({
           </p>
           <p className="mt-1 text-xs text-brand-ink/60">
             {SOURCE_LABEL[item.source] ?? item.source} · waiting {item.waiting}
+            {item.lapsing ? (
+              <span className="ml-1 font-semibold text-amber-800">· {item.lapsing}</span>
+            ) : null}
           </p>
         </div>
 

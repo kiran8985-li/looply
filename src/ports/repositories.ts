@@ -376,7 +376,24 @@ export interface VisitRepository {
   createPending(input: { cardId: string; source: VisitSource; requestedAt: Date }): Promise<Visit>;
   /** Staff-facing: a visit inside the caller's tenant, or null. */
   byId(scope: TenantScope, visitId: string): Promise<Visit | null>;
-  pending(scope: TenantScope, venueSlug: string): Promise<Array<{ visit: Visit; card: CardView }>>;
+  /**
+   * Check-ins waiting for a decision, newest-eligible first.
+   *
+   * `notBefore` is the staleness cutoff, passed in rather than assumed, so the queue shows
+   * exactly what the approval rule would accept. Without it the screen listed every pending
+   * visit ever made and offered staff rows that refuse when pressed.
+   */
+  pending(
+    scope: TenantScope,
+    venueSlug: string,
+    notBefore: Date,
+  ): Promise<Array<{ visit: Visit; card: CardView }>>;
+  /** How many lapsed today without anyone deciding, so they are not simply invisible. */
+  lapsedToday(
+    scope: TenantScope,
+    venueSlug: string,
+    input: { since: Date; notBefore: Date },
+  ): Promise<number>;
   /** Rule 5: the approval and the stamp increment commit together. */
   approve(write: ApprovalWrite): Promise<void>;
   reject(input: { visitId: string; staffId: string; decidedAt: Date; reason: string | null }): Promise<void>;

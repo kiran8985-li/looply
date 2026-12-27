@@ -381,6 +381,24 @@ model RateLimitWindow {
   @@map("rate_limit_windows")
 }
 
+/// How many public card codes have been handed out under each prefix.
+///
+/// A card's code is what staff write on a slip for a customer with no phone, and what they
+/// search by afterwards, so it is globally unique. It used to be numbered by counting the cards
+/// in the card's own campaign, which collided three ways: a venue's SECOND campaign started at
+/// one again, two venues whose names begin with the same three letters shared a prefix, and two
+/// people registering at the same moment both counted the same total.
+///
+/// Allocating from here is one statement and takes a row lock, so none of those can happen.
+model CardCodeCounter {
+  /// The three letters at the front of the code, e.g. "MAI".
+  prefix String @id
+  /// The highest number handed out. The next card gets this plus one, atomically.
+  used   Int    @default(0)
+
+  @@map("card_code_counters")
+}
+
 model AuditLog {
   id         String   @id @default(uuid()) @db.Uuid
   staffId    String?  @map("staff_id") @db.Uuid

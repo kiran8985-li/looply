@@ -19,6 +19,14 @@ const schema = z.object({
    */
   JOIN_RATE_LIMIT_PER_10_MIN: z.coerce.number().int().positive().max(100000).default(60),
   /**
+   * New businesses allowed per hour across the whole deployment. A blunt guard against a script
+   * filling the database with tenants; a real venue signs up once.
+   *
+   * Configurable for the same reason the join limit is: the end-to-end suite creates tenants of
+   * its own, and since the counting became shared it survives between runs and would trip.
+   */
+  SIGNUP_RATE_LIMIT_PER_HOUR: z.coerce.number().int().positive().max(100000).default(20),
+  /**
    * Lets a scheduler call /api/outbox/drain. Without it the endpoint is off, not open.
    */
   CRON_SECRET: z.string().min(16).optional(),

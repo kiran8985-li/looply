@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getContainer } from "@/config/container";
 import { brandOf, brandStyle } from "@/domain/branding";
+import { campaignPhase } from "@/domain/campaign";
+import { movedOnFrom } from "@/domain/moved-on";
 import { stampLabelsFor } from "@/domain/campaign";
 import { formatLocal } from "@/domain/calendar";
 import { cardStatusFor, stampsLabel, stampsRemaining } from "@/domain/stamp-rules";
@@ -51,6 +54,22 @@ export default async function CardPage({ params, searchParams }: Props) {
   });
   const pending = visits.filter((v) => v.status === "pending").length;
   const approved = visits.filter((v) => v.status === "approved");
+
+  /**
+   * Has the venue moved on to a different card?
+   *
+   * Only asked once this one is no longer active, so an ordinary card costs no extra query.
+   */
+  const current =
+    status === "active" ? null : await getContainer().campaigns.currentForVenue(venue.slug);
+  const moved = current
+    ? movedOnFrom({
+        cardCampaignId: campaign.id,
+        current: { id: current.campaign.id, name: current.campaign.name },
+        currentPhase: campaignPhase(current.campaign, now),
+        venueSlug: venue.slug,
+      })
+    : { moved: false as const };
 
   return (
     // Through brandStyle, so what reaches the style attribute has been checked to be a colour,
@@ -110,6 +129,26 @@ export default async function CardPage({ params, searchParams }: Props) {
             <span className="block font-normal">Collect it by {reward.lapsesOn}.</span>
           ) : null}
         </p>
+      ) : null}
+
+      {moved.moved ? (
+        /* Their saved link still works and still shows the stamps they earned — but it is a
+           card the venue has moved on from, and without this a loyal customer is left holding
+           a dead card with no way to the live one. */
+        <section className="mt-5 rounded-xl border-2 border-brand-accent bg-white p-4 shadow-sm">
+          <p className="text-sm font-semibold">
+            This card has finished. {venue.name} is running {moved.campaignName} now.
+          </p>
+          <Link
+            href={moved.joinPath}
+            className="mt-3 block rounded-xl bg-brand-ink px-4 py-3.5 text-center text-base font-bold text-brand-on-ink"
+          >
+            Start the new card
+          </Link>
+          <p className="mt-2 text-xs text-brand-ink/60">
+            The stamps below stay here. They belong to the card that has finished.
+          </p>
+        </section>
       ) : null}
 
       {reward.state === "lapsed" ? (

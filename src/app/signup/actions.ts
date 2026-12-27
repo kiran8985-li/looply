@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getContainer } from "@/config/container";
+import { env } from "@/config/env";
 import { isSelfServeSignUpOpen } from "@/config/features";
 import { checkPassword, checkPasswordsMatch } from "@/domain/passwords";
 import { checkSignUp, nextFreeSlug } from "@/domain/services/create-tenant";
@@ -20,7 +21,11 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
   if (!isSelfServeSignUpOpen()) {
     return { ok: false, message: "Sign-up is not open on this deployment." };
   }
-  if (!(await getContainer().rateLimiter.check(limitKey("signup"), 20, 60 * 60 * 1000)).allowed) {
+  const signupLimit = env().SIGNUP_RATE_LIMIT_PER_HOUR;
+  if (
+    !(await getContainer().rateLimiter.check(limitKey("signup"), signupLimit, 60 * 60 * 1000))
+      .allowed
+  ) {
     return { ok: false, message: "Too many sign-ups just now. Please try again shortly." };
   }
 

@@ -27,6 +27,8 @@ export default defineConfig({
     command: "pnpm dev --port 3000",
     env: {
       JOIN_RATE_LIMIT_PER_10_MIN: "100000",
+      // The suite signs up tenants of its own, and the counting is shared and outlives a run.
+      SIGNUP_RATE_LIMIT_PER_HOUR: "100000",
       PLAYWRIGHT: "1",
       // One seeded account is a platform admin, so the overview can be tested for what it
       // SHOWS as well as for who it turns away. A screen only ever tested for refusal might

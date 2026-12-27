@@ -21,9 +21,18 @@ export function registrationVisitPlan(): RegistrationVisitPlan {
 }
 
 /** Card codes look like `WEL-0001`: venue prefix, then the sequence within the campaign. */
+/**
+ * The three letters a venue's card codes start with.
+ *
+ * Shared by the code itself and by the counter that allocates its numbers, so the two can never
+ * disagree about which pile a card belongs to.
+ */
+export function cardCodePrefix(venueSlug: string): string {
+  return venueSlug.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase().padEnd(3, "X");
+}
+
 export function publicCardCode(venueSlug: string, sequence: number): string {
-  const prefix = venueSlug.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase().padEnd(3, "X");
-  return `${prefix}-${String(sequence).padStart(4, "0")}`;
+  return `${cardCodePrefix(venueSlug)}-${String(sequence).padStart(4, "0")}`;
 }
 
 export type RegistrationFields = { fullName: string; mobile: string; consent: boolean };

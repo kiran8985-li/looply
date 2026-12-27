@@ -9,7 +9,7 @@ import type { TenantSummary } from "@/domain/platform-admin";
 import { pickCurrentCampaign } from "@/domain/services/next-campaign";
 import { walletRevokeKey } from "@/domain/outbox";
 import { WALLET_REVOKE } from "@/domain/services/wallet-push";
-import { publicCardCode } from "@/domain/registration";
+import { cardCodePrefix, publicCardCode } from "@/domain/registration";
 import type {
   TenantBranding,
   TenantBrandingInput,
@@ -761,7 +761,23 @@ export class PrismaRegistrationStore implements RegistrationStore {
         data: { fullName: input.fullName, mobile: input.mobile, consentAt: input.consentAt },
       });
 
-      const sequence = (await tx.card.count({ where: { campaignId: input.campaignId } })) + 1;
+      /**
+       * The next number for this prefix, allocated atomically.
+       *
+       * Counting the cards in this campaign is what used to happen, and it collided three
+       * ways: a venue's SECOND campaign began at one again, two venues whose names start with
+       * the same three letters shared a prefix, and two people registering at the same moment
+       * both counted the same total. One upsert takes a row lock and hands out each number
+       * exactly once.
+       */
+      const prefix = cardCodePrefix(input.venueSlug);
+      const allocated = await tx.$queryRaw<Array<{ used: number }>>`
+        INSERT INTO card_code_counters ("prefix", "used")
+        VALUES (${prefix}, 1)
+        ON CONFLICT ("prefix") DO UPDATE SET "used" = card_code_counters."used" + 1
+        RETURNING "used"
+      `;
+      const sequence = allocated[0]?.used ?? 1;
       const card = await tx.card.create({
         data: {
           customerId: customer.id,
